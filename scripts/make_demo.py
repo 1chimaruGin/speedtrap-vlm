@@ -18,7 +18,7 @@ from pathlib import Path
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from eval import behavior_parts  # noqa: E402
+from utils import BehaviorScorer  # noqa: E402
 from inference import Runner  # noqa: E402
 
 RUNS = ["image_can", "can_text", "image_only", "can_swapped", "can_only"]
@@ -35,9 +35,9 @@ def pick(runs_dir: Path, suffix: str, n: int) -> list[str]:
         ref = r["reference"]
         if r["prediction"] != ref or ev["can_text"][kf]["prediction"] != ref:
             continue
-        if behavior_parts(ev["image_only"][kf]["prediction"])[1] == behavior_parts(ref)[1]:
+        if BehaviorScorer.parse(ev["image_only"][kf]["prediction"])[1] == BehaviorScorer.parse(ref)[1]:
             continue
-        cands.append((behavior_parts(ref), kf))
+        cands.append((BehaviorScorer.parse(ref), kf))
     chosen, seen_speed = [], set()
     for (steer, speed), kf in sorted(cands, key=lambda c: (c[0][0] == "going straight", c[1])):
         if speed not in seen_speed:

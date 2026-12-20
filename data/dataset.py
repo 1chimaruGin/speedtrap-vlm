@@ -25,6 +25,8 @@ Experiments (see EXPERIMENTS) differ only in what goes into the prompt:
     can_text      images + CAN written into the prompt as a sentence
     can_only      CAN through the encoder, no images
     can_swapped   like image_can, but each keyframe gets another keyframe's CAN (fixed seed)
+    *_hist        the same with the last 3 s of speed and acceleration added to the CAN input
+                  (record["can"]["history"]; see data/build_dataset.py --history)
 """
 from __future__ import annotations
 
@@ -42,7 +44,7 @@ import torch
 from PIL import Image
 from torch.utils.data import Dataset
 
-from .can import CAN_FIELDS, can_sentence, swap_map
+from .can import CAN_FIELDS, HISTORY_FIELDS, can_sentence, n_can_inputs, swap_map
 
 CAN_TOKEN = "<|can_pad|>"
 IGNORE_INDEX = -100
@@ -58,12 +60,15 @@ class Experiment:
     use_images: bool = True
     can_mode: str = "none"  # "none" | "tensor" | "text"
     swap_can: bool = False
+    can_history: bool = False  # add the past few seconds of speed and acceleration
 
     def __post_init__(self):
         if self.can_mode not in ("none", "tensor", "text"):
             raise ValueError(f"can_mode must be none, tensor or text, not {self.can_mode!r}")
         if not self.use_images and self.can_mode == "none":
             raise ValueError("an experiment needs images, CAN, or both")
+        if self.can_history and self.can_mode == "none":
+            raise ValueError("can_history needs CAN")
 
 
 EXPERIMENTS = {
@@ -72,7 +77,24 @@ EXPERIMENTS = {
     "can_text": Experiment(use_images=True, can_mode="text"),
     "can_only": Experiment(use_images=False, can_mode="tensor"),
     "can_swapped": Experiment(use_images=True, can_mode="tensor", swap_can=True),
+    "image_can_hist": Experiment(use_images=True, can_mode="tensor", can_history=True),
+    "can_text_hist": Experiment(use_images=True, can_mode="text", can_history=True),
+    "can_only_hist": Experiment(use_images=False, can_mode="tensor", can_history=True),
 }
+
+
+CAMERA_PRESETS = {"all": None, "front": ["CAM_FRONT"]}  # None = every camera the record holds
+
+
+def camera_list(spec: str) -> list[str] | None:
+    """"all", "front", or a comma-separated list such as "CAM_FRONT,CAM_BACK"."""
+    return CAMERA_PRESETS[spec] if spec in CAMERA_PRESETS else spec.split(",")
+
+
+def parse_image_size(text: str) -> tuple[int, int]:
+    """"384x224" -> (384, 224), width first."""
+    w, h = (int(x) for x in text.lower().split("x"))
+    return w, h
 
 
 # ---------------------------------------------------------------------------- processor
@@ -170,6 +192,13 @@ class DriveLMDataset(Dataset):
             for c, ls in by_cat.items():
                 self.category_counts_all[c] += len(ls)
         self.donor = swap_map(list(self.can_by_kf), scene_of, swap_seed) if self.exp.swap_can else None
+        self.history_steps = 0
+        if self.exp.can_history:
+            steps = {len(c["history"]["dt"]) for c in self.can_by_kf.values() if c and c.get("history")}
+            if len(steps) != 1:
+                raise ValueError(f"{self.jsonl}: can_history needs every keyframe to have the same CAN history "
+                                 f"(found lengths {sorted(steps)}); rebuild with data/build_dataset.py --history")
+            self.history_steps = steps.pop()
         self._fh, self._pid = None, None
         self.groups = None
         self.set_epoch(0)
@@ -216,11 +245,23 @@ class DriveLMDataset(Dataset):
     def _can_for(self, r: dict) -> dict | None:
         return self.can_by_kf[self.donor[r["keyframe"]]] if self.donor else r.get("can")
 
+    @property
+    def n_can_inputs(self) -> int:
+        """Length of can_values: the CanEncoder's n_inputs."""
+        return n_can_inputs(self.history_steps)
+
     def can_tensor(self, can: dict | None) -> tuple[torch.Tensor, bool]:
+        """Normalized CAN vector. With history, each step adds speed, accel and a valid flag; a step
+        with no record (e.g. before the log starts) is (0, 0, 0), the mean with valid = 0."""
         if not can:
-            return torch.zeros(len(CAN_FIELDS)), False
+            return torch.zeros(self.n_can_inputs), False
         m, s = self.can_stats["mean"], self.can_stats["std"]
         vals = [0.0 if can.get(k) is None else (float(can[k]) - m[k]) / s[k] for k in CAN_FIELDS]
+        if self.history_steps:
+            h = can["history"]
+            for i in range(self.history_steps):
+                ok = all(h[k][i] is not None for k in HISTORY_FIELDS)
+                vals += [(float(h[k][i]) - m[k]) / s[k] if ok else 0.0 for k in HISTORY_FIELDS] + [float(ok)]
         return torch.tensor(vals, dtype=torch.float32), True
 
     def _images(self, r: dict) -> tuple[list[str], list[Image.Image]]:
@@ -244,7 +285,7 @@ class DriveLMDataset(Dataset):
         if self.exp.can_mode == "tensor":
             content.append({"type": "text", "text": "Vehicle state: " + CAN_TOKEN * self.n_can_tokens + "\n"})
         elif self.exp.can_mode == "text":
-            content.append({"type": "text", "text": can_sentence(self._can_for(r)) + "\n"})
+            content.append({"type": "text", "text": can_sentence(self._can_for(r), history=self.exp.can_history) + "\n"})
         content.append({"type": "text", "text": r["texts"][0]["user"]})
         return content
 

@@ -7,6 +7,12 @@ import random
 from pathlib import Path
 
 CAN_FIELDS = ("speed_kmh", "accel", "yaw_rate", "steer")
+HISTORY_FIELDS = ("speed_kmh", "accel")  # per history step; normalized with the same stats as now
+
+
+def n_can_inputs(history_steps: int = 0) -> int:
+    """Length of the CAN vector: the current values, then per history step speed, accel, valid."""
+    return len(CAN_FIELDS) + (len(HISTORY_FIELDS) + 1) * history_steps
 
 
 def compute_can_stats(train_jsonl: str | Path) -> dict:
@@ -29,14 +35,19 @@ def compute_can_stats(train_jsonl: str | Path) -> dict:
     return stats
 
 
-def can_sentence(can: dict | None) -> str:
+def can_sentence(can: dict | None, history: bool = False) -> str:
     if not can:
         return "Vehicle state: unavailable."
     parts = [f"speed {can['speed_kmh']:.1f} km/h", f"longitudinal acceleration {can['accel']:.2f} m/s²",
              f"yaw rate {can['yaw_rate']:.3f} rad/s"]
     if can.get("steer") is not None:
         parts.append(f"steering angle {can['steer']:.3f} rad")
-    return "Vehicle state: " + ", ".join(parts) + "."
+    out = "Vehicle state: " + ", ".join(parts) + "."
+    h = can.get("history") if history else None
+    if h:
+        speeds = ", ".join("n/a" if v is None else f"{v:.1f}" for v in h["speed_kmh"])
+        out += f" Speed over the last {-h['dt'][0]:g} s, oldest first: {speeds} km/h."
+    return out
 
 
 def swap_map(keyframes: list[str], scene_of: dict[str, str], seed: int) -> dict[str, str]:

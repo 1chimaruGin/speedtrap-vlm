@@ -32,7 +32,7 @@ python data/build_dataset.py                    # all 6 cameras -> storage/proce
 python data/build_dataset.py --cameras front --out-dir storage/processed_front
 ```
 
-Writes `train.jsonl`, `val.jsonl` and `manifest.json`: one record per QA pair, with image paths, the CAN values nearest the keyframe in time, the question and answer, and the scene, keyframe and category. Train and val are split by scene (10% of scenes held out, `--seed 0`). DriveLM's own val file has no answers; `--official-val` converts it separately for challenge submissions. By default, scenes without CAN data are dropped (`--no-can keep` keeps them with `can: null`). `python data/build_dataset.py --help` lists all options. The converter needs only the Python standard library; run it as a file path, as above, not as `python -m data.build_dataset`, which would import the training code and need torch.
+Writes `train.jsonl`, `val.jsonl` and `manifest.json`: one record per QA pair, with image paths, the CAN values nearest the keyframe in time, the question and answer, and the scene, keyframe and category. Train and val are split by scene (10% of scenes held out, `--seed 0`). DriveLM's own val file has no answers; `--official-val` converts it separately for challenge submissions. By default, scenes without CAN data are dropped (`--no-can keep` keeps them with `can: null`). Each record also carries a short CAN history, `can.history`: speed and acceleration every 0.5 s back to 3 s before the keyframe (`--history 3.0,0.5`; `0,0` turns it off). It uses only records from before the keyframe, as a car would have them. A step is `null` where the log has no record within 100 ms, which happens mostly at the first keyframe of a scene: the 3-second step is missing for 627 of 3,982 keyframes, the 1-second step for 14. `python data/build_dataset.py --help` lists all options. The converter needs only the Python standard library; run it as a file path, as above, not as `python -m data.build_dataset`, which would import the training code and need torch.
 
 `storage/` is in `.gitignore`; nothing under it is committed.
 
@@ -46,9 +46,8 @@ python scripts/inspect_batch.py --data storage/processed  # shapes + one decoded
 ```
 
 ```python
-from data import DriveLMDataset, compute_can_stats, load_processor, make_loader, split_batch
-from models import load_model, to_device
-from utils import answer_only_loss
+from data import DriveLMDataset, compute_can_stats, load_processor, make_loader
+from models import SpeedtrapVLM
 
 size = (384, 224)                                   # W, H in multiples of 32: (W/32)*(H/32) = 84 tokens per image
 proc, can_id = load_processor("Qwen/Qwen3.5-2B", size)
@@ -57,13 +56,12 @@ ds = DriveLMDataset("storage/processed/train.jsonl", "storage/drivelm/nuscenes/s
                     experiment="image_can", can_stats=stats, image_size=size,
                     image_cache="storage/cache/384x224", can_token_id=can_id)
 loader = make_loader(ds, batch_size=4, shuffle=True, num_workers=8)   # pads with data.Collator
-inputs, extras = split_batch(next(iter(loader)))    # extras["can_values"] for the CAN encoder
 
-model = load_model("Qwen/Qwen3.5-2B", lora_r=16)    # bf16, LoRA on the language model, gradient checkpointing
-loss = answer_only_loss(model, to_device(inputs, "cuda"))              # same value as model(**inputs).loss, far less memory
+vlm = SpeedtrapVLM.build(lora_r=16, can_inputs=ds.n_can_inputs, can_token_id=can_id)  # bf16, LoRA, CAN encoder
+loss = vlm.loss(next(iter(loader)))                 # answer-only loss: same value as the model's own, far less memory
 ```
 
-Use `answer_only_loss` rather than `model(**inputs).loss`. Qwen3.5's 248k-word vocabulary makes the model's own loss build float logits for every prompt and image token. That is about 2 GB per long sample, so 6 cameras at batch 4 overflows 16 GB. `answer_only_loss` computes logits only for answer tokens, in 256-token chunks.
+`SpeedtrapVLM.loss` uses `utils.answer_only_loss` rather than the model's own `model(**inputs).loss`. Qwen3.5's 248k-word vocabulary makes the model's own loss build float logits for every prompt and image token. That is about 2 GB per long sample, so 6 cameras at batch 4 overflows 16 GB. `answer_only_loss` computes logits only for answer tokens, in 256-token chunks.
 
 Measured on an RTX 5070 Ti (16 GB) with `scripts/probe_memory.py`: Qwen3.5-2B in bf16, LoRA r=16 on the language model, gradient checkpointing, AdamW. Each batch is the longest records in a 3,000-record sample, so these are worst cases.
 
@@ -75,6 +73,6 @@ Measured on an RTX 5070 Ti (16 GB) with `scripts/probe_memory.py`: Qwen3.5-2B in
 
 Step time grows in proportion to batch size (about 0.37 s per worst-case sample), so the GPU is already busy at batch 4. Larger batches add no speed; use batch 4–8 with gradient accumulation. On WSL, a run that needs more than the GPU's memory does not fail: it spills into shared system RAM and gets several times slower, so watch the step time, not just for out-of-memory errors.
 
-Experiments (`data.EXPERIMENTS`): `image_only`, `image_can` (normalized CAN vector for a separate encoder, written at the `<|can_pad|>` placeholders), `can_text` (CAN as a sentence in the prompt), `can_only` (no images), `can_swapped` (another scene's CAN, fixed seed). Labels cover only the answer and its `<|im_end|>`. Thinking is off, so the prompt ends with `<think>\n\n</think>\n\n`, as it does at generation time.
+Experiments (`data.EXPERIMENTS`): `image_only`, `image_can` (normalized CAN vector for a separate encoder, written at the `<|can_pad|>` placeholders), `can_text` (CAN as a sentence in the prompt), `can_only` (no images), `can_swapped` (another scene's CAN, fixed seed), and `image_can_hist`, `can_only_hist` and `can_text_hist`, which add the 3-second CAN history. With the encoder, history makes the CAN vector 22 numbers instead of 4: the current 4, then speed, acceleration and a valid flag (1 = recorded, 0 = missing) for each of the 6 steps. Labels cover only the answer and its `<|im_end|>`. Thinking is off, so the prompt ends with `<think>\n\n</think>\n\n`, as it does at generation time.
 
 [← back to the README](../README.md)

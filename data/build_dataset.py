@@ -6,7 +6,8 @@ Each line of the output looks like:
     {"id": "4a0798f8..._behavior_0",
      "images": ["CAM_FRONT/n008-...jpg", "CAM_FRONT_LEFT/...jpg", ...],   # relative to image_root
      "can": {"speed_kmh": 19.81, "accel": 0.905, "yaw_rate": -0.0045, "steer": -0.0366,
-             "gap_ms": 9.8, "steer_gap_ms": 4.9},
+             "gap_ms": 9.8, "steer_gap_ms": 4.9,
+             "history": {"dt": [-3.0, -2.5, ...], "speed_kmh": [24.1, 23.0, ...], "accel": [...]}},
      "texts": [{"user": "Predict the behavior of the ego vehicle.",
                 "assistant": "The ego vehicle is going straight. The ego vehicle is driving fast."}],
      "scene": "scene-0578", "keyframe": "4a0798f8...", "category": "behavior"}
@@ -20,6 +21,10 @@ keyframe's sample.timestamp:
     yaw_rate   pose.rotation_rate[2]    rad/s
     steer      steeranglefeedback.value steering wheel angle, rad (~100 Hz)
     gap_ms / steer_gap_ms               record time minus keyframe time
+    history                             speed_kmh and accel at dt seconds before the keyframe
+                                        (--history, default every 0.5 s back to 3 s); null where
+                                        no pose record lies within --max-gap-ms, e.g. before the
+                                        log starts. Only past records: nothing after the keyframe.
 
 Train and val are split by scene (no scene in both) with a fixed seed, from DriveLM's train file:
 DriveLM's own val file has no answers. --official-val additionally converts that file to
@@ -74,6 +79,17 @@ class CanBus:
         j = min((k for k in (i - 1, i) if 0 <= k < len(ts)), key=lambda k: abs(ts[k] - utime))
         return recs[j], (ts[j] - utime) / 1000.0
 
+    def history(self, scene: str, utime: int, offsets_s: list[float], max_gap_ms: float) -> dict:
+        """speed_kmh and accel at utime - offset for each offset (seconds), None where no pose
+        record is within max_gap_ms of that time."""
+        out = {"dt": [-o for o in offsets_s], "speed_kmh": [], "accel": []}
+        for o in offsets_s:
+            pose, gap = self.nearest(scene, "pose", utime - round(o * 1e6))
+            ok = pose is not None and abs(gap) <= max_gap_ms
+            out["speed_kmh"].append(round(pose["vel"][0] * 3.6, 3) if ok else None)
+            out["accel"].append(round(pose["accel"][0], 4) if ok else None)
+        return out
+
     def values(self, scene: str, utime: int, max_gap_ms: float):
         pose, gap = self.nearest(scene, "pose", utime)
         if pose is None or abs(gap) > max_gap_ms:
@@ -113,6 +129,9 @@ def main() -> None:
                     help="scenes without CAN data: drop them, or keep them with can=null")
     ap.add_argument("--max-gap-ms", type=float, default=100.0,
                     help="treat CAN as missing when the nearest record is further than this from the keyframe")
+    ap.add_argument("--history", default="3.0,0.5",
+                    help="CAN history as SPAN,STEP seconds: speed and accel every STEP s back to SPAN s "
+                         "before the keyframe; 0,0 = none")
     ap.add_argument("--categories", default=",".join(CATEGORIES), help="comma-separated QA categories to keep")
     ap.add_argument("--limit-keyframes", type=int, default=0, help="only the first N keyframes (for a quick test)")
     ap.add_argument("--official-val", action="store_true",
@@ -125,6 +144,8 @@ def main() -> None:
     image_root = root / "nuscenes" / "samples"
     cameras = CAMERA_SETS[args.cameras]
     cats = [c for c in args.categories.split(",") if c]
+    span, step = (float(x) for x in args.history.split(","))
+    offsets = [round(span - k * step, 6) for k in range(round(span / step))] if span > 0 else []  # oldest first
     for p in (qa_path, meta_dir / "sample.json", meta_dir / "scene.json", image_root):
         if not p.exists():
             sys.exit(f"missing {p}; run scripts/prepare_data.py first")
@@ -139,6 +160,7 @@ def main() -> None:
     gaps, steer_gaps = [], []
     records_by_scene = collections.defaultdict(list)
     no_can_scenes, missing_images = set(), 0
+    hist_missing = collections.Counter()  # history step (dt) -> keyframes without a record there
     n_kf = 0
 
     def image_list(kf):
@@ -177,6 +199,10 @@ def main() -> None:
                         stats[f"{tag}_keyframes_dropped_no_can"] += 1
                         continue
                 else:
+                    if offsets:
+                        cv["history"] = can.history(name, s["timestamp"], offsets, args.max_gap_ms)
+                        hist_missing.update(dt for dt, v in zip(cv["history"]["dt"], cv["history"]["speed_kmh"]) if v is None)
+                        stats[f"{tag}_keyframes_with_history"] += 1
                     gaps.append(abs(cv["gap_ms"]))
                     if cv["steer_gap_ms"] is not None:
                         steer_gaps.append(abs(cv["steer_gap_ms"]))
@@ -237,6 +263,7 @@ def main() -> None:
         "source_qa": str(args.qa), "source_qa_sha256": sha256(qa_path),
         "image_root": str(image_root), "cameras": cameras, "categories": cats,
         "seed": args.seed, "val_frac": args.val_frac, "no_can": args.no_can, "max_gap_ms": args.max_gap_ms,
+        "history_dt": [-o for o in offsets], "history_missing": {str(k): v for k, v in sorted(hist_missing.items())},
         "limit_keyframes": args.limit_keyframes,
         "counts": counts, "stats": dict(stats),
         "scenes_without_can": sorted(no_can_scenes), "keyframes_missing_images": missing_images,
@@ -257,6 +284,9 @@ def main() -> None:
     print(f"  scenes without CAN ({args.no_can}): {len(no_can_scenes)}"
           + (f"  {', '.join(sorted(no_can_scenes)[:5])}{' …' if len(no_can_scenes) > 5 else ''}" if no_can_scenes else ""))
     print(f"  keyframes with missing images (skipped): {missing_images}")
+    if offsets:
+        print("  history steps without a pose record: "
+              + ", ".join(f"{-o:+.1f}s {hist_missing[-o]}" for o in offsets))
     if gaps:
         print(f"  |keyframe - pose| gap: median {statistics.median(gaps):.1f} ms, max {max(gaps):.1f} ms")
     if steer_gaps:

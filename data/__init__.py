@@ -3,13 +3,13 @@
 The dataset files themselves live under storage/ (gitignored); scripts/prepare_data.py and
 data/build_dataset.py make them.
 """
-from .can import CAN_FIELDS, can_sentence, compute_can_stats, swap_map
-from .dataset import (CAN_TOKEN, EXPERIMENTS, IGNORE_INDEX, PATCH, DriveLMDataset, Experiment, load_processor,
-                      sequence_length)
+from .can import CAN_FIELDS, HISTORY_FIELDS, can_sentence, compute_can_stats, n_can_inputs, swap_map
+from .dataset import (CAMERA_PRESETS, CAN_TOKEN, EXPERIMENTS, IGNORE_INDEX, PATCH, DriveLMDataset, Experiment,
+                      camera_list, load_processor, parse_image_size, sequence_length)
 from .loader import NON_MODEL_KEYS, Collator, make_loader, split_batch
 
 __all__ = [
-    "CAN_FIELDS", "CAN_TOKEN", "EXPERIMENTS", "IGNORE_INDEX", "NON_MODEL_KEYS", "PATCH",
+    "CAMERA_PRESETS", "CAN_FIELDS", "HISTORY_FIELDS", "CAN_TOKEN", "EXPERIMENTS", "IGNORE_INDEX", "NON_MODEL_KEYS", "PATCH",
     "Collator", "DriveLMDataset", "Experiment",
-    "can_sentence", "compute_can_stats", "load_processor", "make_loader", "sequence_length", "split_batch", "swap_map",
+    "camera_list", "can_sentence", "compute_can_stats", "n_can_inputs", "load_processor", "parse_image_size", "make_loader", "sequence_length", "split_batch", "swap_map",
 ]

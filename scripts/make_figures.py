@@ -49,10 +49,10 @@ def majority_baseline(eval_jsonl: Path) -> dict:
     import sys
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from eval import behavior_parts
+    from utils import BehaviorScorer
 
     refs = [r["reference"] for r in map(json.loads, open(eval_jsonl))]
-    parts = [behavior_parts(r) for r in refs]
+    parts = [BehaviorScorer.parse(r) for r in refs]
     top = lambda xs: collections.Counter(xs).most_common(1)[0][1] / len(xs)
     return {"exact_match": top(refs), "steering_accuracy": top([p[0] for p in parts]),
             "speed_accuracy": top([p[1] for p in parts])}

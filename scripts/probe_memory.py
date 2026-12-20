@@ -23,7 +23,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from data import Collator, DriveLMDataset, load_processor, sequence_length, split_batch  # noqa: E402
-from models import load_model, to_device  # noqa: E402
+from models import SpeedtrapVLM  # noqa: E402
 from utils.losses import answer_only_loss  # noqa: E402
 
 CAMS = {"all": None, "front": ["CAM_FRONT"]}
@@ -72,7 +72,8 @@ def main():
 
     # ---------------------------------------------------------------- 2. memory
     dev = torch.device("cuda")
-    model = load_model(args.model, lora_r=args.lora_r, device=dev)
+    vlm = SpeedtrapVLM.build(args.model, lora_r=args.lora_r, train_projector=False, device=dev)
+    model = vlm.qwen
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"\nLoRA r={args.lora_r} on the language model: {trainable / 1e6:.1f}M trainable params; "
           f"weights on GPU: {torch.cuda.memory_allocated() / 2**30:.2f} GiB; GPU total {torch.cuda.get_device_properties(0).total_memory / 2**30:.1f} GiB")
@@ -88,7 +89,7 @@ def main():
         collate = Collator(proc.tokenizer.pad_token_id, can_id)
         for bs in [int(b) for b in args.batch_sizes.split(",")]:
             batch, _ = split_batch(collate([ds[i] for i in longest[(cams, size)][:bs]]))  # worst case: longest records
-            batch = to_device(batch, dev)
+            batch = vlm.to_device(batch)
             torch.cuda.empty_cache()
             torch.cuda.reset_peak_memory_stats()
             try:
