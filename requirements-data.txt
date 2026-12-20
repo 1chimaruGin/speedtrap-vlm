@@ -1,0 +1,2 @@
+# Data preparation (scripts/prepare_data.py). scripts/build_dataset.py needs only Python >= 3.10.
+huggingface_hub>=0.24
