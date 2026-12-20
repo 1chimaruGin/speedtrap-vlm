@@ -3,12 +3,15 @@
 
     python eval.py --run storage/runs/image_can_5ep                     # all 388 behavior questions
     python eval.py --run storage/runs/image_can_5ep --category planning --limit 200
+    python eval.py --run storage/runs/image_can_5ep --category drivelm  # DriveLM-style scores, 2807 questions
 
-Behavior answers have a fixed form, "The ego vehicle is <steering>. The ego vehicle is <speed>.",
-with 5 steering classes (steering to the left / slightly to the left / going straight / slightly to
-the right / to the right) and 5 speed classes (not moving / slowly / normal speed / fast / very fast).
-They are scored by exact match and by the accuracy of each part. Other categories are free text;
-for them the script reports exact match only, which is a lower bound.
+behavior  exact match, plus steering and speed accuracy (utils.BehaviorScorer)
+perception, prediction, planning
+          exact match only, a lower bound for free text (utils.ExactMatchScorer)
+drivelm   the questions DriveLM's challenge scores, scored its way (utils.DriveLMScorer):
+          accuracy on behavior, moving-status and yes/no questions, BLEU/ROUGE-L/CIDEr on the
+          important-objects answers, coordinate-match F1 on the object-list answers, and, in place
+          of the GPT judge, language metrics on the planning questions
 
 Writes <run>/eval_<category>.jsonl (one line per question: reference, prediction) and
 <run>/eval_<category>.json (the scores). Greedy decoding, batched.
@@ -17,67 +20,80 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import time
 from pathlib import Path
 
 from inference import Runner
+from utils import BehaviorScorer, DriveLMScorer, ExactMatchScorer
 
-STEER = ["steering to the left", "slightly steering to the left", "going straight",
-         "slightly steering to the right", "steering to the right"]
-SPEED = ["not moving", "driving slowly", "driving with normal speed", "driving fast", "driving very fast"]
+CATEGORIES = ["behavior", "perception", "prediction", "planning", "drivelm"]
+RAW_QA = Path("storage/drivelm/QA_dataset_nus/v1_1_train_nus.json")
 
 
-def behavior_parts(text: str) -> tuple[str | None, str | None]:
-    """(steering class, speed class) of a behavior answer, None where it does not parse."""
-    t = text.lower()
-    steer = next((s for s in sorted(STEER, key=len, reverse=True) if s in t), None)
-    m = re.search(r"(not moving|driving very fast|driving fast|driving slowly|driving with normal speed)", t)
-    return steer, (m.group(1) if m else None)
+class Evaluator:
+    """Answers a scorer's questions with a trained run, then scores and saves the answers."""
+
+    def __init__(self, runner: Runner, scorer: ExactMatchScorer, batch_size: int = 8, max_new_tokens: int | None = None):
+        self.runner = runner
+        self.scorer = scorer
+        self.batch_size = batch_size
+        self.max_new_tokens = max_new_tokens or scorer.max_new_tokens
+
+    @staticmethod
+    def make_scorer(category: str, val_jsonl: str | Path, raw_qa: Path = RAW_QA) -> ExactMatchScorer:
+        if category == "drivelm":
+            return DriveLMScorer(raw_qa, val_jsonl)
+        if category == "behavior":
+            return BehaviorScorer()
+        return ExactMatchScorer(category)
+
+    def run(self, run_dir: Path, limit: int = 0) -> dict:
+        """Answer, score, write eval_<category>.jsonl / .json into run_dir; return the scores."""
+        val = [json.loads(line) for line in open(self.runner.ds.jsonl)]
+        records = self.scorer.select(val)
+        if limit:
+            records = records[:limit]
+        start = time.time()
+        rows = self.answer_all(records, run_dir / f"eval_{self.scorer.category}.jsonl")
+        result = {"run": str(run_dir), "experiment": self.runner.experiment,
+                  "checkpoint": self.runner.checkpoint.name, "category": self.scorer.category,
+                  "questions": len(rows), "seconds": round(time.time() - start, 1), **self.scorer.score(rows)}
+        (run_dir / f"eval_{self.scorer.category}.json").write_text(json.dumps(result, indent=1))
+        return result
+
+    def answer_all(self, records: list[dict], out_path: Path) -> list[dict]:
+        """Answer every record in batches; write one row per question to out_path as it goes."""
+        rows = []
+        with open(out_path, "w") as f:
+            for i in range(0, len(records), self.batch_size):
+                batch = records[i: i + self.batch_size]
+                for r, prediction in zip(batch, self.runner.answer(batch, max_new_tokens=self.max_new_tokens)):
+                    row = {"id": r["id"], "keyframe": r["keyframe"], "category": r["category"],
+                           "question": r["texts"][0]["user"], "reference": r["texts"][0]["assistant"],
+                           "prediction": prediction, **self.scorer.row_extras(r)}
+                    rows.append(row)
+                    f.write(json.dumps(row) + "\n")
+                print(f"\r{len(rows)}/{len(records)}", end="", flush=True)
+        print()
+        return rows
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--run", type=Path, required=True)
     ap.add_argument("--checkpoint", type=Path, default=None)
-    ap.add_argument("--category", default="behavior", choices=["behavior", "perception", "prediction", "planning"])
+    ap.add_argument("--category", default="behavior", choices=CATEGORIES)
+    ap.add_argument("--raw-qa", type=Path, default=RAW_QA,
+                    help="DriveLM's QA file, for --category drivelm (it holds the important objects)")
     ap.add_argument("--limit", type=int, default=0, help="first N questions of the category; 0 = all")
     ap.add_argument("--batch-size", type=int, default=8)
-    ap.add_argument("--max-new-tokens", type=int, default=96)
+    ap.add_argument("--max-new-tokens", type=int, default=None, help="default 96; 256 for drivelm")
     args = ap.parse_args()
 
     runner = Runner(args.run, args.checkpoint)
-    recs = [r for r in map(json.loads, open(runner.ds.jsonl)) if r["category"] == args.category]
-    if args.limit:
-        recs = recs[: args.limit]
-    out_path = args.run / f"eval_{args.category}.jsonl"
-    t0 = time.time()
-    rows = []
-    with open(out_path, "w") as f:
-        for i in range(0, len(recs), args.batch_size):
-            batch = recs[i: i + args.batch_size]
-            for r, pred in zip(batch, runner.answer(batch, max_new_tokens=args.max_new_tokens)):
-                row = {"id": r["id"], "keyframe": r["keyframe"], "question": r["texts"][0]["user"],
-                       "reference": r["texts"][0]["assistant"], "prediction": pred}
-                rows.append(row)
-                f.write(json.dumps(row) + "\n")
-            print(f"\r{len(rows)}/{len(recs)}", end="", flush=True)
-    print()
-
-    norm = lambda s: " ".join(s.lower().split())
-    scores = {"run": str(args.run), "experiment": runner.experiment, "checkpoint": runner.checkpoint.name,
-              "category": args.category, "questions": len(rows), "seconds": round(time.time() - t0, 1),
-              "exact_match": sum(norm(r["reference"]) == norm(r["prediction"]) for r in rows) / len(rows)}
-    if args.category == "behavior":
-        parts = [(behavior_parts(r["reference"]), behavior_parts(r["prediction"])) for r in rows]
-        scores["steering_accuracy"] = sum(ref[0] == pred[0] for ref, pred in parts) / len(rows)
-        scores["speed_accuracy"] = sum(ref[1] == pred[1] for ref, pred in parts) / len(rows)
-        scores["unparsed"] = sum(None in pred for _, pred in parts)
-        # how far off the speed class is (0 = right, 1 = neighbouring class, ...)
-        off = [abs(SPEED.index(ref[1]) - SPEED.index(pred[1])) for ref, pred in parts if ref[1] and pred[1]]
-        scores["speed_within_one_class"] = sum(o <= 1 for o in off) / len(rows)
-    (args.run / f"eval_{args.category}.json").write_text(json.dumps(scores, indent=1))
-    print(json.dumps(scores, indent=1))
+    scorer = Evaluator.make_scorer(args.category, runner.ds.jsonl, args.raw_qa)
+    result = Evaluator(runner, scorer, args.batch_size, args.max_new_tokens).run(args.run, args.limit)
+    print(json.dumps(result, indent=1))
 
 
 if __name__ == "__main__":

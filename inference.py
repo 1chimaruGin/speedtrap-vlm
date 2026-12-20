@@ -18,29 +18,16 @@ from __future__ import annotations
 
 import argparse
 import json
-from contextlib import nullcontext
 from pathlib import Path
 
 import torch
 
-from data import EXPERIMENTS, DriveLMDataset, load_processor
-from models import CanEncoder, CanInjector, load_model, load_trainable
-
-
-class _PrefillInjector(CanInjector):
-    """CanInjector for generate(): writes the CAN vectors on the first forward pass (the prompt)
-    only. Later passes embed one new token each and have no <|can_pad|> positions."""
-
-    def _hook(self, module, args, out):
-        if self._ctx is None:
-            return out
-        out = super()._hook(module, args, out)
-        self._ctx = None
-        return out
+from data import EXPERIMENTS, DriveLMDataset, camera_list, load_processor, parse_image_size
+from models import SpeedtrapVLM
 
 
 class Runner:
-    """A trained run (LoRA + projector + CAN encoder) ready to generate answers."""
+    """A trained run, loaded from its folder, ready to answer questions on val records."""
 
     def __init__(self, run_dir, checkpoint=None, data=None, device="cuda"):
         run_dir = Path(run_dir)
@@ -48,64 +35,55 @@ class Runner:
         a = cfg["args"]
         self.experiment = a["experiment"]
         self.exp = EXPERIMENTS[self.experiment]
-        ckpt = Path(checkpoint) if checkpoint else sorted(run_dir.glob("step_*[0-9]"))[-1]
-        self.checkpoint = ckpt
-        self.dev = torch.device(device)
-        size = tuple(int(x) for x in a["image_size"].split("x"))
+        self.checkpoint = Path(checkpoint) if checkpoint else sorted(run_dir.glob("step_*[0-9]"))[-1]
+        size = parse_image_size(a["image_size"])
         data = Path(data or a["data"])
         manifest = json.loads((data / "manifest.json").read_text())
-        cameras = None if a["cameras"] == "all" else (["CAM_FRONT"] if a["cameras"] == "front" else a["cameras"].split(","))
-        self.proc, self.can_id = load_processor(a["model"], size)
-        self.tok = self.proc.tokenizer
-        # the dataset object builds prompts exactly as in training (and the can_swapped donor map)
-        self.ds = DriveLMDataset(data / "val.jsonl", manifest["image_root"], self.proc, experiment=self.exp,
-                                 can_stats=cfg["can_stats"], image_size=size, cameras=cameras,
+
+        self.processor, self.can_token_id = load_processor(a["model"], size)
+        self.tok = self.processor.tokenizer
+        # the dataset builds prompts exactly as in training (and the can_swapped donor map)
+        self.ds = DriveLMDataset(data / "val.jsonl", manifest["image_root"], self.processor, experiment=self.exp,
+                                 can_stats=cfg["can_stats"], image_size=size, cameras=camera_list(a["cameras"]),
                                  image_cache=a.get("image_cache") if a.get("image_cache") not in (None, "None") else None,
-                                 can_token_id=self.can_id, swap_seed=a["seed"],
+                                 can_token_id=self.can_token_id, swap_seed=a["seed"],
                                  n_can_tokens=a.get("can_tokens", 1))
-        self.model = load_model(a["model"], lora_r=a["lora_r"], train_projector=not a["no_train_projector"],
-                                gradient_checkpointing=False, device=self.dev)
-        load_trainable(self.model, torch.load(ckpt / "trainable.pt", map_location="cpu"))
-        self.model.eval()
-        self.injector = None
-        if self.exp.can_mode == "tensor":
-            hidden = self.model.get_input_embeddings().weight.shape[1]
-            enc = CanEncoder(hidden, n_tokens=a.get("can_tokens", 1)).to(self.dev)
-            enc.load_state_dict(torch.load(ckpt / "can_encoder.pt", map_location="cpu"))
-            self.injector = _PrefillInjector(self.model, enc.eval())
+        self.uses_can_encoder = self.exp.can_mode == "tensor"
+        self.vlm = SpeedtrapVLM.build(a["model"], lora_r=a["lora_r"], train_projector=not a["no_train_projector"],
+                                      can_inputs=self.ds.n_can_inputs if self.uses_can_encoder else 0,
+                                      can_tokens=a.get("can_tokens", 1), can_token_id=self.can_token_id,
+                                      gradient_checkpointing=False, device=device)
+        self.vlm.load(self.checkpoint)
+        self.vlm.eval()
         self.end_id = self.tok.convert_tokens_to_ids("<|im_end|>")
 
-    @torch.no_grad()
     def answer(self, records: list[dict], questions: list[str] | None = None, max_new_tokens: int = 96) -> list[str]:
-        """Greedy answers for a batch of val records (their own question, or `questions`)."""
+        """Greedy answers for a batch of val records, to their own question or to `questions`."""
         prompts, images, cans = [], [], []
         for k, r in enumerate(records):
             if questions is not None:
                 r = {**r, "texts": [{"user": questions[k], "assistant": ""}]}
+            cams = []
             if self.exp.use_images:
                 cams, ims = self.ds._images(r)
                 images += ims
-            else:
-                cams = []
             prompts.append(self.ds.prompt_text(r, cams))
             cans.append(self.ds.can_tensor(self.ds._can_for(r)))
-        enc = self.proc(text=prompts, images=images or None, return_tensors="pt", padding=True, padding_side="left")
-        enc = {k: v.to(self.dev) for k, v in enc.items()}
-        if "pixel_values" in enc:
-            enc["pixel_values"] = enc["pixel_values"].to(torch.bfloat16)
-        ctx = nullcontext()
-        if self.injector is not None:
-            values = torch.stack([c[0] for c in cans]).to(self.dev)
-            present = torch.tensor([c[1] for c in cans], device=self.dev)
-            ctx = self.injector(values, present, enc["input_ids"] == self.can_id)
-        with torch.autocast("cuda", dtype=torch.bfloat16), ctx:
-            out = self.model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False,
-                                      eos_token_id=self.end_id, pad_token_id=self.tok.pad_token_id)
-        new = out[:, enc["input_ids"].shape[1]:]
-        return [self.tok.decode(t, skip_special_tokens=True).strip() for t in new]
+        # left padding: every prompt ends where generation starts
+        inputs = self.processor(text=prompts, images=images or None, return_tensors="pt",
+                                padding=True, padding_side="left")
+        can_values = can_present = None
+        if self.uses_can_encoder:
+            can_values = torch.stack([v for v, _ in cans])
+            can_present = torch.tensor([p for _, p in cans])
+        out = self.vlm.generate(inputs, can_values, can_present, max_new_tokens=max_new_tokens, do_sample=False,
+                                eos_token_id=self.end_id, pad_token_id=self.tok.pad_token_id)
+        new_tokens = out[:, inputs["input_ids"].shape[1]:]
+        return [self.tok.decode(t, skip_special_tokens=True).strip() for t in new_tokens]
 
 
 def find_record(val_jsonl: Path, keyframe: str, category: str = "behavior") -> dict:
+    """The keyframe's first question of `category`, or else its first question of any category."""
     first = None
     with open(val_jsonl) as f:
         for line in f:
@@ -130,12 +108,12 @@ def main():
 
     runner = Runner(args.run, args.checkpoint)
     rec = find_record(Path(runner.ds.jsonl), args.keyframe)
-    q = args.question or rec["texts"][0]["user"]
-    ans = runner.answer([rec], [q], max_new_tokens=args.max_new_tokens)[0]
+    question = args.question or rec["texts"][0]["user"]
+    answer = runner.answer([rec], [question], max_new_tokens=args.max_new_tokens)[0]
     print(f"run:       {args.run} ({runner.experiment}, {runner.checkpoint.name})")
     print(f"CAN:       {rec.get('can')}")
-    print(f"question:  {q}")
-    print(f"model:     {ans}")
+    print(f"question:  {question}")
+    print(f"model:     {answer}")
     if args.question is None:
         print(f"reference: {rec['texts'][0]['assistant']}")
 
