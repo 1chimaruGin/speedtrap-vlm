@@ -194,8 +194,8 @@ python inference.py --run storage/runs/image_can_5ep --keyframe <keyframe id fro
 ```text
 speedtrap-vlm/
 ├── data/            converter (build_dataset.py), DriveLMDataset, CAN helpers, collator
-├── models/          Qwen3.5 + LoRA setup, CAN encoder and its embedding hook
-├── utils/           answer-only chunked loss
+├── models/          vision_encoder.py, llm.py (LoRA), can_encoder.py, vlm.py (puts them together)
+├── utils/           answer-only chunked loss, DriveLM-style metrics
 ├── scripts/         download · image cache · memory probe · experiment queue · demo · figures
 ├── docs/            detailed guides
 ├── assets/          README figures (scripts/make_figures.py)
