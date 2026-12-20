@@ -1,0 +1,106 @@
+{
+ "run": "storage/runs/image_can_5ep",
+ "experiment": "image_can",
+ "checkpoint": "step_004490",
+ "keyframe": "a75864536d2a40928791d3a5b793172b",
+ "scene": "scene-0440",
+ "images": [
+  "CAM_FRONT/n008-2018-09-18-12-07-26-0400__CAM_FRONT__1537286914412404.jpg",
+  "CAM_FRONT_LEFT/n008-2018-09-18-12-07-26-0400__CAM_FRONT_LEFT__1537286914404799.jpg",
+  "CAM_FRONT_RIGHT/n008-2018-09-18-12-07-26-0400__CAM_FRONT_RIGHT__1537286914420482.jpg",
+  "CAM_BACK/n008-2018-09-18-12-07-26-0400__CAM_BACK__1537286914437558.jpg",
+  "CAM_BACK_LEFT/n008-2018-09-18-12-07-26-0400__CAM_BACK_LEFT__1537286914447405.jpg",
+  "CAM_BACK_RIGHT/n008-2018-09-18-12-07-26-0400__CAM_BACK_RIGHT__1537286914428113.jpg"
+ ],
+ "can": {
+  "speed_kmh": 23.234,
+  "accel": 0.1792,
+  "yaw_rate": -0.00172,
+  "steer": -0.02785,
+  "gap_ms": 7.8,
+  "steer_gap_ms": 1.2
+ },
+ "objects": [
+  {
+   "tag": "<c1,CAM_FRONT_LEFT,966.7,545.0>",
+   "id": "c1",
+   "camera": "CAM_FRONT_LEFT",
+   "x": 966.7,
+   "y": 545.0
+  },
+  {
+   "tag": "<c2,CAM_FRONT_RIGHT,486.7,551.7>",
+   "id": "c2",
+   "camera": "CAM_FRONT_RIGHT",
+   "x": 486.7,
+   "y": 551.7
+  },
+  {
+   "tag": "<c3,CAM_FRONT,200.8,513.3>",
+   "id": "c3",
+   "camera": "CAM_FRONT",
+   "x": 200.8,
+   "y": 513.3
+  },
+  {
+   "tag": "<c4,CAM_FRONT,1537.5,555.0>",
+   "id": "c4",
+   "camera": "CAM_FRONT",
+   "x": 1537.5,
+   "y": 555.0
+  },
+  {
+   "tag": "<c5,CAM_FRONT,1217.5,513.3>",
+   "id": "c5",
+   "camera": "CAM_FRONT",
+   "x": 1217.5,
+   "y": 513.3
+  },
+  {
+   "tag": "<c6,CAM_FRONT_LEFT,1506.5,541.6>",
+   "id": "c6",
+   "camera": "CAM_FRONT_LEFT",
+   "x": 1506.5,
+   "y": 541.6
+  }
+ ],
+ "focus": "<c1,CAM_FRONT_LEFT,966.7,545.0>",
+ "qa": [
+  {
+   "category": "perception",
+   "question": "What are the important objects in the current scene? Those objects will be considered for the future reasoning and driving decision.",
+   "reference": "There is a black SUV to the front left of the ego vehicle, a white pickup truck to the front right of the ego vehicle, a white SUV to the front of the ego vehicle, a red car to the front of the ego vehicle, a white pickup truck to the front of the ego vehicle, and a silver sedan to the front left of the ego vehicle. The IDs of these objects are <c1,CAM_FRONT_LEFT,966.7,545.0>, <c2,CAM_FRONT_RIGHT,486.7,551.7>, <c3,CAM_FRONT,200.8,513.3>, <c4,CAM_FRONT,1537.5,555.0>, <c5,CAM_FRONT,1217.5,513.3>, and <c6,CAM_FRONT_LEFT,1506.5,541.6>.",
+   "answer": "There is a white sedan to the back of the ego vehicle, a white sedan to the front right of the ego vehicle, a black SUV to the front left of the ego vehicle, and a red car to the front of the ego vehicle. The IDs of these objects are <c1,CAM_BACK,1350.0,535.0>, <c2,CAM_FRONT_RIGHT,400.8,575.8>, <c3,CAM_FRONT_LEFT,900.8,525.8>, and <c4,CAM_FRONT,1535.0,560.0>."
+  },
+  {
+   "category": "prediction",
+   "question": "What is the future state of <c1,CAM_FRONT_LEFT,966.7,545.0>?",
+   "reference": "Stationary.",
+   "answer": "Stationary."
+  },
+  {
+   "category": "prediction",
+   "question": "Would <c1,CAM_FRONT_LEFT,966.7,545.0> be in the moving direction of the ego vehicle?",
+   "reference": "No.",
+   "answer": "No."
+  },
+  {
+   "category": "planning",
+   "question": "What actions could the ego vehicle take based on <c1,CAM_FRONT_LEFT,966.7,545.0>? Why take this action and what's the probability?",
+   "reference": "The action is to keep going at the same speed. The reason is to avoid a collision, which has a high probability.",
+   "answer": "The action is to keep going at the same speed. The reason is that there is no safety issue, and the probability is high."
+  },
+  {
+   "category": "planning",
+   "question": "What is the target action of the ego vehicle?",
+   "reference": "Go straight.",
+   "answer": "Go straight."
+  },
+  {
+   "category": "planning",
+   "question": "In this scenario, what are safe actions to take for the ego vehicle?",
+   "reference": "Keep going at the same speed, decelerate gradually without braking.",
+   "answer": "Keep going at the same speed, decelerate gradually without braking."
+  }
+ ]
+}

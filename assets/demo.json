@@ -1,0 +1,104 @@
+[
+ {
+  "keyframe": "3bf6f0df3f494c8aad14df94d6b4e5b8",
+  "scene": "scene-0419",
+  "images": [
+   "CAM_FRONT/n015-2018-09-27-15-33-17+0800__CAM_FRONT__1538034046662460.jpg",
+   "CAM_FRONT_LEFT/n015-2018-09-27-15-33-17+0800__CAM_FRONT_LEFT__1538034046654844.jpg",
+   "CAM_FRONT_RIGHT/n015-2018-09-27-15-33-17+0800__CAM_FRONT_RIGHT__1538034046670339.jpg",
+   "CAM_BACK/n015-2018-09-27-15-33-17+0800__CAM_BACK__1538034046687525.jpg",
+   "CAM_BACK_LEFT/n015-2018-09-27-15-33-17+0800__CAM_BACK_LEFT__1538034046697423.jpg",
+   "CAM_BACK_RIGHT/n015-2018-09-27-15-33-17+0800__CAM_BACK_RIGHT__1538034046677893.jpg"
+  ],
+  "can": {
+   "speed_kmh": 20.611,
+   "accel": -1.2044,
+   "yaw_rate": 0.35184,
+   "steer": 2.60054,
+   "gap_ms": -4.9,
+   "steer_gap_ms": 0.7
+  },
+  "behavior": {
+   "question": "Predict the behavior of the ego vehicle.",
+   "reference": "The ego vehicle is steering to the left. The ego vehicle is driving with normal speed.",
+   "answers": {
+    "image_can": "The ego vehicle is steering to the left. The ego vehicle is driving with normal speed.",
+    "can_text": "The ego vehicle is steering to the left. The ego vehicle is driving with normal speed.",
+    "image_only": "The ego vehicle is steering to the left. The ego vehicle is driving fast.",
+    "can_swapped": "The ego vehicle is slightly steering to the left. The ego vehicle is driving fast.",
+    "can_only": "The ego vehicle is steering to the left. The ego vehicle is driving slowly."
+   }
+  },
+  "other": [
+   {
+    "category": "perception",
+    "question": "What are objects to the front of the ego car?",
+    "reference": "There is one bicycle and one car to the front of the ego car.",
+    "answer": "There is one car in front of the ego car."
+   },
+   {
+    "category": "prediction",
+    "question": "Is <c1,CAM_FRONT,573.3,498.3> a traffic sign or a road barrier?",
+    "reference": "No.",
+    "answer": "No."
+   },
+   {
+    "category": "planning",
+    "question": "Is <c1,CAM_FRONT,573.3,498.3> an object that the ego vehicle should consider in the current scene?",
+    "reference": "Yes.",
+    "answer": "No."
+   }
+  ]
+ },
+ {
+  "keyframe": "4c2502cbaa1449af895d4f0ede163f29",
+  "scene": "scene-0539",
+  "images": [
+   "CAM_FRONT/n008-2018-08-30-15-52-26-0400__CAM_FRONT__1535659340512404.jpg",
+   "CAM_FRONT_LEFT/n008-2018-08-30-15-52-26-0400__CAM_FRONT_LEFT__1535659340504799.jpg",
+   "CAM_FRONT_RIGHT/n008-2018-08-30-15-52-26-0400__CAM_FRONT_RIGHT__1535659340520482.jpg",
+   "CAM_BACK/n008-2018-08-30-15-52-26-0400__CAM_BACK__1535659340537558.jpg",
+   "CAM_BACK_LEFT/n008-2018-08-30-15-52-26-0400__CAM_BACK_LEFT__1535659340547405.jpg",
+   "CAM_BACK_RIGHT/n008-2018-08-30-15-52-26-0400__CAM_BACK_RIGHT__1535659340528113.jpg"
+  ],
+  "can": {
+   "speed_kmh": 25.97,
+   "accel": -0.1035,
+   "yaw_rate": -0.0326,
+   "steer": -0.17097,
+   "gap_ms": -8.2,
+   "steer_gap_ms": 2.1
+  },
+  "behavior": {
+   "question": "Predict the behavior of the ego vehicle.",
+   "reference": "The ego vehicle is slightly steering to the right. The ego vehicle is driving fast.",
+   "answers": {
+    "image_can": "The ego vehicle is slightly steering to the right. The ego vehicle is driving fast.",
+    "can_text": "The ego vehicle is slightly steering to the right. The ego vehicle is driving fast.",
+    "image_only": "The ego vehicle is going straight. The ego vehicle is driving slowly.",
+    "can_swapped": "The ego vehicle is going straight. The ego vehicle is driving slowly.",
+    "can_only": "The ego vehicle is going straight. The ego vehicle is driving fast."
+   }
+  },
+  "other": [
+   {
+    "category": "perception",
+    "question": "What are objects to the front of the ego car?",
+    "reference": "There are many trucks, one pedestrian, and two cars in front of the ego car.",
+    "answer": "There are many cars, one truck, and one pedestrian in front of the ego car."
+   },
+   {
+    "category": "prediction",
+    "question": "Is <c1,CAM_FRONT_RIGHT,460.8,490.8> a traffic sign or a road barrier?",
+    "reference": "No.",
+    "answer": "No."
+   },
+   {
+    "category": "planning",
+    "question": "Is <c1,CAM_FRONT_RIGHT,460.8,490.8> an object that the ego vehicle should consider in the current scene?",
+    "reference": "Yes.",
+    "answer": "Yes."
+   }
+  ]
+ }
+]
