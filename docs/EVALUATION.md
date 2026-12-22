@@ -27,15 +27,15 @@ Where this differs from the official script:
 - **Every tagged question is scored.** The official script skips later questions whose objects the model's first answer missed. Here every run answers the same 2,807 questions.
 - **Match is F1 alone.** The official match score averages it with a GPT score.
 
-So there is no single "DriveLM final score" here. The components are reported as they are. The match F1 matches the official function exactly (checked on 605 perturbed answers). Scoring one run takes about 80 minutes while a training run shares the GPU, mostly for the long object-list answers (up to 256 new tokens).
+So there is no single "DriveLM final score" here. The components are reported as they are. The match F1 matches the official function exactly (checked on 605 perturbed answers). Scoring one run takes about 25 minutes with the GPU to itself, or about 80 minutes while a training run shares it, mostly for the long object-list answers (up to 256 new tokens).
 
 To redraw the README figures from your own runs:
 
 ```bash
 python scripts/make_demo.py          # answers of all five runs on two held-out keyframes -> assets/demo.json (GPU)
-python scripts/make_scene_demo.py    # image_can on 6 perception/prediction/planning questions -> assets/scene_demo.json (GPU)
+python scripts/make_scene_demo.py    # the headline model on 6 perception/prediction/planning questions -> assets/scene_demo.json (GPU)
 python scripts/make_gif.py           # animated drive through a held-out scene (--pick best / rule) -> assets/drive.gif (CPU, uses eval.py output)
-python scripts/make_figures.py       # assets/*.png (CPU)
+python scripts/make_figures.py       # assets/*.png, including the scale-up figure if those runs exist (CPU)
 ```
 
 [← back to the README](../README.md)

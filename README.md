@@ -23,19 +23,22 @@
 
 </div>
 
-**speedtrap-vlm** fine-tunes [Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) to answer driving questions about [DriveLM-nuScenes](https://github.com/OpenDriveLab/DriveLM) scenes. The model sees all six cameras **and** the vehicle's own **CAN bus**: speed, acceleration, yaw rate and steering angle. A small learned encoder turns the CAN signals into 4 tokens in the language model's input. Five controlled experiments isolate what each input contributes. Everything trains on a single 16 GB consumer GPU.
+**speedtrap-vlm** fine-tunes [Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) to answer driving questions about [DriveLM-nuScenes](https://github.com/OpenDriveLab/DriveLM) scenes. The model sees all six cameras **and** the vehicle's own **CAN bus**: speed, acceleration, yaw rate and steering angle. A small learned encoder turns the CAN signals into 4 tokens in the language model's input. Seven controlled experiments isolate what each input contributes, and a scale-up of the best one to sharper images and longer training gives the headline model. Everything trains on a single 16 GB consumer GPU.
 
 ## 📰 News
 
+- `2026/12/23`: 🏆 New headline model: `image_can` at 512×288 for 10 epochs. DriveLM match F1 goes from 12.1 to 31.7. Also new: DriveLM-style scores on 2,807 held-out questions (`eval.py --category drivelm`), a CAN-history ablation (no gain), and class-based code (`SpeedtrapVLM`, `Trainer`, `Evaluator`).
 - `2026/12/20`: 🔥 Released five 5-epoch input ablations, behavior-accuracy evaluation (`eval.py`), inference (`inference.py`), demos for speed and steering and for scene understanding, and an animated drive through a held-out scene.
 - `2026/12/19`: ⚡ The CAN encoder now writes 4 tokens, initialized at the scale of the model's own token embeddings. Training questions are resampled every epoch, and training can be paused and resumed exactly, with a background experiment queue.
 
 ## ✨ Highlights
 
+- 🏆 **2.6× better object positions.** Sharper images (512×288 instead of 384×224) and twice the training take DriveLM match F1 from **12.1 → 31.7** and perception CIDEr from 0.202 → 0.237. DriveLM accuracy stays at 89%.
 - 🎯 **+30 points from the CAN bus.** On 388 held-out behavior questions, exact-match accuracy goes from **47% → 77%**, and speed-class accuracy from **55% → 83%**.
 - 🧪 **A control that rules out "more parameters".** The same model fed CAN from a *different* scene stays at 49%. The gain comes from the signal itself.
 - 🔌 **Two ways to inject a new input, compared.** A learned 4-token encoder ties with writing the numbers into the prompt as text (77% vs 76%) and uses 11× fewer tokens.
-- 🪶 **Small and cheap.** 43M trainable parameters (1.9% of the model: LoRA r=16, vision projector, CAN encoder). Peak memory is 7.2 GiB, and each 5-epoch experiment takes about 3 hours on an RTX 5070 Ti.
+- 📉 **An honest negative result.** Giving the model the last 3 seconds of speed and acceleration does not help, with cameras (75.8% vs 76.5%) or without (76.8% vs 77.6%).
+- 🪶 **Small and cheap.** 43M trainable parameters (1.9% of the model: LoRA r=16, vision projector, CAN encoder). Peak memory is 7.6 GiB. On an RTX 5070 Ti, each 5-epoch ablation takes about 3 hours, and the 10-epoch headline model 8 hours.
 - 🛠️ **Built for one GPU:**
   - A chunked answer-only loss avoids 2 GB of logits per sample.
   - Multi-question packing gives 4.5× more questions per second.
@@ -43,6 +46,25 @@
   - Training pauses and resumes exactly, so the GPU can be freed at any time.
 
 ## 📊 Results
+
+### 🏆 Headline model
+
+The best input setup, `image_can` (6 cameras + CAN encoder), scaled up in two steps: sharper images, then twice the training. Scores are on the 388 held-out keyframes, with DriveLM's own question selection: 2,807 questions in all ([how it is scored](docs/EVALUATION.md#drivelm-style-scores---category-drivelm)).
+
+| `image_can` | DriveLM<br>accuracy | Match F1<br>(object positions) | Perception<br>BLEU-4 · ROUGE-L · CIDEr | Planning<br>BLEU-4 · CIDEr | Behavior<br>exact match | Val loss |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| 384×224, 5 epochs | **89.8%** | 12.1 | 0.591 · 0.682 · 0.202 | 0.582 · 3.64 | 76.5% | 0.310 |
+| 512×288, 5 epochs | 89.6% | 23.7 | 0.585 · 0.683 · 0.208 | 0.584 · 3.66 | **77.3%** | **0.296** |
+| **512×288, 10 epochs** ⭐ | 89.0% | **31.7** | 0.581 · 0.682 · **0.237** | 0.579 · **3.67** | 74.0% | 0.298 |
+
+<sub>**DriveLM accuracy:** exact match on 1,134 behavior, moving-status and yes/no questions. **Match F1:** in 121 answers that list objects with their pixel positions, F1 between the predicted and reference points, where a point counts as found within 16 px. **Perception:** 388 answers listing the important objects. **Planning:** 1,164 planning answers, scored with language metrics because DriveLM's GPT judge is not run. CIDEr on planning answers is much higher than on perception, likely because planning answers are short, template-like sentences.</sub>
+
+<p align="center"><img src="assets/scale_up.png" width="95%" alt="Three panels. Match F1: 12.1 at 384x224 for 5 epochs, 23.7 at 512x288 for 5 epochs, 31.7 at 512x288 for 10 epochs. Behavior exact match: 76.5%, 77.3%, 74.0%. Validation loss over epochs: the 10-epoch run reaches its lowest value near epoch 8 and rises slightly after."></p>
+
+- 🔍 **Resolution is what object positions need.** DriveLM names objects by their pixel position in a 1600×900 camera image. At 384×224, one image token covers about 130×130 original pixels; at 512×288, about 100×100. Match F1 doubles, and nothing else changes beyond noise.
+- ⏱️ **Longer training helps object positions and wording again** (match F1 23.7 → 31.7, CIDEr 0.208 → 0.237), but not the rest. Validation loss bottoms out near epoch 8, and behavior accuracy drops by 3.3 points (13 of 388 questions, about one standard error). The 10-epoch model is the headline for scene understanding. For speed and steering alone, the 5-epoch 512×288 model is as good or better.
+
+### 🧪 Input ablation
 
 All five experiments share the data, schedule, seed and hyperparameters (5 epochs × 57,504 questions, LoRA r=16). They differ **only in what the model is given**:
 
@@ -55,7 +77,7 @@ All five experiments share the data, schedule, seed and hyperparameters (5 epoch
 | `can_swapped` | 6 cameras + CAN from another scene *(control)* | 48.7% | 55.2% | 83.0% | 0.316 |
 | *majority guess* | | *24.0%* | *31.2%* | *81.2%* | |
 
-<sub>**Behavior metrics:** greedy decoding on all 388 behavior questions of held-out scenes. Each answer is one of 5 steering × 5 speed classes. **Val loss:** a fixed 400-question subset of the same held-out scenes, mostly perception, prediction and planning questions.</sub>
+<sub>**Behavior metrics:** greedy decoding on all 388 behavior questions of held-out scenes. Each answer is one of 5 steering × 5 speed classes. **Val loss:** a fixed 400-question subset of the same held-out scenes, mostly perception, prediction and planning questions. All runs here use 384×224 images.</sub>
 
 <p align="center"><img src="assets/behavior_accuracy.png" width="95%" alt="Behavior accuracy per experiment: speed, steering and exact match, against a majority-guess baseline"></p>
 
@@ -71,13 +93,42 @@ All five experiments share the data, schedule, seed and hyperparameters (5 epoch
 Validation loss is still falling, or flat, at epoch 5 in every run; there is no sign of overfitting.
 
 <details>
+<summary><b>DriveLM-style scores for the ablation</b></summary>
+
+| Experiment | DriveLM<br>accuracy | Match F1 | Perception<br>BLEU-4 · CIDEr | Planning<br>BLEU-4 · CIDEr |
+| --- | :---: | :---: | :---: | :---: |
+| `image_can` | 89.8% | 12.1 | 0.591 · 0.202 | 0.582 · 3.64 |
+| `can_text` | 89.7% | 12.9 | 0.591 · 0.213 | 0.583 · 3.64 |
+| `can_only` | 89.6% | 2.2 | 0.465 · 0.034 | 0.578 · 3.59 |
+| `image_only` | 80.1% | 15.2 | 0.587 · 0.203 | 0.575 · 3.58 |
+| `can_swapped` | 80.2% | 14.0 | 0.593 · 0.215 | 0.573 · 3.55 |
+
+The accuracy gap is the behavior questions again: moving-status and yes/no questions are 92–99% right for every run. Without cameras (`can_only`), the model cannot place objects (match F1 2.2) or describe them (CIDEr 0.034). With cameras, perception and planning text scores are the same with or without CAN. At 384×224, match F1 differences of a few points are noise (121 questions).
+
+</details>
+
+### 📉 CAN history: no gain
+
+The `*_hist` experiments add the last 3 seconds of CAN to the encoder input: speed and acceleration every 0.5 s, 22 inputs instead of 4. Everything else is the same as the ablation (384×224, 5 epochs).
+
+| Experiment | Behavior<br>exact match | Speed<br>class | Steering<br>class | Val loss |
+| --- | :---: | :---: | :---: | :---: |
+| `image_can` | 76.5% | 82.7% | 91.0% | 0.310 |
+| `image_can_hist` | 75.8% | 83.2% | 91.0% | 0.312 |
+| `can_only` | 77.6% | 85.8% | 90.7% | 0.365 |
+| `can_only_hist` | 76.8% | 83.2% | 92.3% | 0.366 |
+
+Every difference is within noise. The speed labels seem to describe what the car is about to do (see the limitations below), and the past 3 seconds do not reveal that.
+
+<details>
 <summary><b>⚠️ Limitations (read before citing a number)</b></summary>
 
 - **One seed per experiment.** Runs on a GPU are not bit-reproducible, and differences of a point or two, such as 76.5% vs 77.6%, are within noise. The 30-point gaps are not.
 - **Steering is easy to guess.** 81% of held-out keyframes are "going straight", so steering accuracy has little room above the majority guess.
-- **Only behavior has a real accuracy metric here.** Perception, prediction and planning answers are free text and are compared by loss. DriveLM's official metrics (BLEU, CIDEr, GPT score, match) are not run yet; see the [roadmap](#-roadmap).
+- **DriveLM-style, not leaderboard numbers.** The scores follow DriveLM's challenge rules for picking and scoring questions, with three differences: accuracy is exact match on free text instead of 4-way multiple choice, text is tokenized with a regex instead of the Java PTB tokenizer, and the GPT score is not computed. They compare fairly between our runs, not with the leaderboard. Details are in [Evaluation](docs/EVALUATION.md#drivelm-style-scores---category-drivelm).
+- **No separate test split.** The headline setup (512×288, 10 epochs) was chosen by looking at the same held-out scenes it is scored on. That is two choices, not a tuning sweep, but the numbers are slightly optimistic for it.
 - **Behavior describes the vehicle's own motion,** which the CAN bus measures directly, so a large gain there is expected. The point of the study is how cleanly a VLM learns to use a new non-text input, and the control showing it fails with mismatched CAN.
-- **Speed classes are relative to city driving, and they overlap.** nuScenes is slow urban traffic in Boston and Singapore. "Driving fast" has a median of 26 km/h in our training keyframes, and "very fast" a median of 36 km/h. The classes are not simple speed cutoffs either: "driving slowly" reaches up to 33 km/h, and some "not moving" keyframes are at up to 22 km/h. The label most likely describes the next few seconds of driving, such as braking to a stop, which one CAN reading cannot fully show. That probably explains why even the CAN models stop at 83–86% speed accuracy, with every miss one class off. A short CAN history is on the [roadmap](#-roadmap).
+- **Speed classes are relative to city driving, and they overlap.** nuScenes is slow urban traffic in Boston and Singapore. "Driving fast" has a median of 26 km/h in our training keyframes, and "very fast" a median of 36 km/h. The classes are not simple speed cutoffs either: "driving slowly" reaches up to 33 km/h, and some "not moving" keyframes are at up to 22 km/h. The label most likely describes the next few seconds of driving, such as braking to a stop, which one CAN reading cannot fully show. That probably explains why even the CAN models stop at 83–86% speed accuracy, with every miss one class off. Adding the last 3 seconds of CAN did not change this ([CAN history](#-can-history-no-gain)).
 
   | DriveLM speed label | not moving | slowly | normal speed | fast | very fast |
   | --- | :---: | :---: | :---: | :---: | :---: |
@@ -89,16 +140,16 @@ Validation loss is still falling, or flat, at epoch 5 in every run; there is no 
 
 ### Scene understanding: objects, prediction, planning
 
-The `image_can` model answered perception, prediction and planning questions about a rainy street it never saw in training. DriveLM refers to objects by their pixel position in one camera, and the model answers the same way, so we can draw where it "looks". **White circles** mark the reference objects; **blue diamonds** mark the objects the model named, at the positions it wrote.
+The headline model (`image_can`, 512×288, 10 epochs) answered perception, prediction and planning questions about a rainy street it never saw in training. DriveLM refers to objects by their pixel position in one camera, and the model answers the same way, so we can draw where it "looks". **White circles** mark the reference objects; **blue diamonds** mark the objects the model named, at the positions it wrote.
 
 <p align="center"><img src="assets/scene_demo.png" width="95%" alt="Six camera views of held-out scene-0440 with reference objects (white circles) and the objects the model named (blue diamonds), followed by six questions with reference and model answers"></p>
 
-- **5 of 6 answers are word-for-word right.** On the hardest question, which asks the model to list the important objects, it finds 3 of the 6 at nearly the right pixels: the red car at (1535, 560) against the reference (1537, 555). It calls the white pickup a "white sedan", misses three vehicles, and adds a car behind the ego vehicle that the reference does not list.
+- **5 of 6 answers are word-for-word right.** On the hardest question, which asks the model to list the important objects, it finds 3 of the 6 and writes their positions close to the reference: the red car at (1525, 555) against (1537, 555), and the black SUV and the white pickup within about 55 px. The 5-epoch 384×224 model was off by 85–110 px on those two. It calls the pickup a "white truck", misses three vehicles, and adds a truck behind the ego vehicle that the reference does not list. The model numbers its objects in its own order, so its c1 is not the reference's c1.
 - **How the keyframe was chosen.** `scripts/make_scene_demo.py` picks it without looking at any answer: the held-out keyframe with the most important objects, ties broken by how many are in the front cameras. These free-text categories have no accuracy score yet (see [limitations](#-results)), so read this as an example, not a measurement.
 
 ### Speed and steering: every experiment side by side
 
-Every experiment answered *"Predict the behavior of the ego vehicle."* on a scene it never saw in training. Wrong answers are shown in color.
+Every ablation experiment (384×224, 5 epochs) answered *"Predict the behavior of the ego vehicle."* on a scene it never saw in training. Wrong answers are shown in color.
 
 <p align="center"><img src="assets/demo_1.png" width="95%" alt="Six camera views of held-out scene-0419, the CAN reading, and every experiment's answer"></p>
 
@@ -122,21 +173,21 @@ This steps through all 7 keyframes of held-out scene-0026 over 15 seconds. The s
 **Try it.** Any keyframe id from `val.jsonl` works:
 
 ```console
-$ python inference.py --run storage/runs/image_can_5ep --keyframe 4c2502cbaa1449af895d4f0ede163f29
+$ python inference.py --run storage/runs/image_can_512_10ep --keyframe 4c2502cbaa1449af895d4f0ede163f29
 question:  Predict the behavior of the ego vehicle.
 model:     The ego vehicle is slightly steering to the right. The ego vehicle is driving fast.
 reference: The ego vehicle is slightly steering to the right. The ego vehicle is driving fast.
 
-$ python inference.py --run storage/runs/image_can_5ep --keyframe 4c2502cbaa1449af895d4f0ede163f29 \
+$ python inference.py --run storage/runs/image_can_512_10ep --keyframe 4c2502cbaa1449af895d4f0ede163f29 \
       --question "What are objects to the front of the ego car?"
-model:     There are many cars, one truck, and one pedestrian in front of the ego car.
+model:     There are many barriers, one truck, and one car in front of the ego car.
 ```
 
 ## 🧠 Method
 
 ```mermaid
 flowchart LR
-    cams["📷 6 cameras<br/>384×224 each"] --> vit["vision encoder<br/>(frozen)"]
+    cams["📷 6 cameras<br/>512×288 each"] --> vit["vision encoder<br/>(frozen)"]
     vit --> proj["vision projector<br/>(trained)"]
     can["🚗 CAN bus<br/>speed · accel · yaw rate · steering"] --> norm["normalize<br/>(train-split stats)"]
     norm --> enc["CAN encoder MLP<br/>→ 4 tokens (trained)"]
@@ -151,6 +202,7 @@ flowchart LR
 | --- | --- | --- |
 | **Scene-level split** | 10% of scenes held out (334,518 train / 35,269 val questions) | Every number above is on scenes the model never saw in training. |
 | **CAN injection** | 4 `<\|can_pad\|>` placeholder tokens; a forward hook on the embedding layer writes the encoder's 4 vectors over them | The model still gets plain `input_ids`, so image placement and Qwen's 3D position ids keep working. |
+| **Image size** | 512×288 per camera, 144 tokens each (384×224 and 84 tokens in the ablation) | The same 16:9 shape as the original 1600×900 images; object positions need the extra detail. |
 | **Encoder init** | Output starts at the RMS of real token embeddings (≈ 0.015) | Too small and the model ignores CAN; too large and it swamps the prompt. |
 | **Answer-only chunked loss** | Logits only for answer tokens, 256 at a time | Qwen3.5's 248k vocabulary would otherwise allocate about 2 GB of logits per sample. |
 | **Question packing** | Up to 8 questions of one keyframe form one multi-turn sample | The six images are encoded once per 8 questions: 6 → 28 questions per second. |
@@ -169,16 +221,19 @@ pip install -r requirements-data.txt -r requirements-train.txt
 # 2. Data: DriveLM (gated, free Hugging Face login) + nuScenes CAN bus (free account)
 python scripts/prepare_data.py --nuscenes-archives ~/Downloads
 python data/build_dataset.py                       # -> storage/processed/{train,val}.jsonl
-python scripts/cache_images.py --size 384x224      # optional: much faster loading
+python scripts/cache_images.py --size 512x288      # optional: much faster loading
 
-# 3. Train all five experiments in the background (pause any time to free the GPU)
-python scripts/train_queue.py start image_can image_only can_text can_swapped can_only \
-    --suffix _5ep -- --epochs 5 --eval-every 449 --save-every 225
+# 3. Train the headline model in the background (about 8 h; pause any time to free the GPU)
+python scripts/train_queue.py start image_can --suffix _512_10ep -- \
+    --image-size 512x288 --epochs 10 --eval-every 449 --save-every 225
 python scripts/train_queue.py status               # or: pause / start
+#    The ablation: cache 384x224 images, then
+#    train_queue.py start image_can image_only can_text can_swapped can_only --suffix _5ep -- --epochs 5 ...
 
 # 4. Evaluate and ask questions
-python eval.py --run storage/runs/image_can_5ep
-python inference.py --run storage/runs/image_can_5ep --keyframe <keyframe id from val.jsonl>
+python eval.py --run storage/runs/image_can_512_10ep                     # behavior questions
+python eval.py --run storage/runs/image_can_512_10ep --category drivelm  # DriveLM-style scores
+python inference.py --run storage/runs/image_can_512_10ep --keyframe <keyframe id from val.jsonl>
 ```
 
 ## 📖 Documentation
@@ -194,14 +249,14 @@ python inference.py --run storage/runs/image_can_5ep --keyframe <keyframe id fro
 ```text
 speedtrap-vlm/
 ├── data/            converter (build_dataset.py), DriveLMDataset, CAN helpers, collator
-├── models/          vision_encoder.py, llm.py (LoRA), can_encoder.py, vlm.py (puts them together)
-├── utils/           answer-only chunked loss, DriveLM-style metrics
+├── models/          VisionEncoder · LanguageModel (LoRA) · CanEncoder + CanInjector · SpeedtrapVLM (puts them together)
+├── utils/           answer-only chunked loss · BehaviorScorer · DriveLMScorer
 ├── scripts/         download · image cache · memory probe · experiment queue · demo · figures
 ├── docs/            detailed guides
 ├── assets/          README figures (scripts/make_figures.py)
-├── train.py         training for all five experiments
-├── eval.py          generate answers on held-out scenes and score them
-├── inference.py     answer questions about one keyframe
+├── train.py         Trainer: data, model, optimizer, checkpoints, pause and resume
+├── eval.py          Evaluator: generate answers on held-out scenes and score them
+├── inference.py     Runner: answer questions about one keyframe
 └── storage/         data, caches, runs (gitignored)
 ```
 
@@ -210,9 +265,11 @@ speedtrap-vlm/
 - [x] Five-way input ablation (cameras / CAN / both / text / control)
 - [x] Behavior accuracy on all held-out keyframes
 - [x] Pause/resume training and a background experiment queue
-- [ ] DriveLM official metrics (BLEU, CIDEr, GPT score) for the free-text categories
+- [x] DriveLM-style metrics: accuracy, match F1, BLEU, ROUGE-L, CIDEr
+- [x] A short CAN history (no gain)
+- [x] Higher image resolution and longer training (match F1 12.1 → 31.7)
+- [ ] DriveLM's GPT score for planning answers
 - [ ] Several seeds per experiment, with confidence intervals
-- [ ] A short CAN history (the last few seconds) instead of one reading
 - [ ] LoRA adapters on the Hugging Face Hub, plus an interactive demo
 
 ## 📜 License

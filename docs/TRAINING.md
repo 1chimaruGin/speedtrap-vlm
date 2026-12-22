@@ -44,4 +44,6 @@ Epoch time on the RTX 5070 Ti, 6 cameras at 384x224, batch 4 × gradient accumul
 | all (`0`) | `--pack 8` | 43,343 | 5,417 | ~27 questions/s | 6.8 GiB | ~3.5 h |
 | all (`0`) | `--pack 1` | 334,518 | 41,814 | ~6 questions/s | 5–6 GiB | ~15–16 h |
 
+At `--image-size 512x288` (144 tokens per image instead of 84), the default setup takes 3.2 s/step, ~20 questions/s and 7.6 GiB: about 47 minutes per epoch. The 10-epoch headline run took 8 hours, including validation.
+
 [← back to the README](../README.md)
