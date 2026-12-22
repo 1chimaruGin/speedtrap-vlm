@@ -2,7 +2,7 @@
 """Collect the answers for the README scene-understanding demo: one held-out keyframe, several
 perception / prediction / planning questions about the objects in it, answered by one run.
 
-    python scripts/make_scene_demo.py                         # image_can_5ep, keyframe chosen by rule
+    python scripts/make_scene_demo.py                         # image_can_512_10ep, keyframe chosen by rule
     python scripts/make_scene_demo.py --keyframe KF --run storage/runs/can_text_5ep
 
 The keyframe is chosen without looking at any model answer: the held-out keyframe whose "important
@@ -45,7 +45,7 @@ def important_objects(recs: list[dict]) -> list[tuple]:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--run", type=Path, default=Path("storage/runs/image_can_5ep"))
+    ap.add_argument("--run", type=Path, default=Path("storage/runs/image_can_512_10ep"))
     ap.add_argument("--keyframe", default=None)
     ap.add_argument("--out", type=Path, default=Path("assets/scene_demo.json"))
     args = ap.parse_args()

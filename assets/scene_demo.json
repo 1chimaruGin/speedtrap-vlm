@@ -1,7 +1,7 @@
 {
- "run": "storage/runs/image_can_5ep",
+ "run": "storage/runs/image_can_512_10ep",
  "experiment": "image_can",
- "checkpoint": "step_004490",
+ "checkpoint": "step_008980",
  "keyframe": "a75864536d2a40928791d3a5b793172b",
  "scene": "scene-0440",
  "images": [
@@ -18,7 +18,33 @@
   "yaw_rate": -0.00172,
   "steer": -0.02785,
   "gap_ms": 7.8,
-  "steer_gap_ms": 1.2
+  "steer_gap_ms": 1.2,
+  "history": {
+   "dt": [
+    -3.0,
+    -2.5,
+    -2.0,
+    -1.5,
+    -1.0,
+    -0.5
+   ],
+   "speed_kmh": [
+    21.458,
+    21.883,
+    22.343,
+    22.504,
+    22.698,
+    23.073
+   ],
+   "accel": [
+    0.0567,
+    0.2662,
+    0.201,
+    0.1362,
+    0.1723,
+    0.1147
+   ]
+  }
  },
  "objects": [
   {
@@ -70,7 +96,7 @@
    "category": "perception",
    "question": "What are the important objects in the current scene? Those objects will be considered for the future reasoning and driving decision.",
    "reference": "There is a black SUV to the front left of the ego vehicle, a white pickup truck to the front right of the ego vehicle, a white SUV to the front of the ego vehicle, a red car to the front of the ego vehicle, a white pickup truck to the front of the ego vehicle, and a silver sedan to the front left of the ego vehicle. The IDs of these objects are <c1,CAM_FRONT_LEFT,966.7,545.0>, <c2,CAM_FRONT_RIGHT,486.7,551.7>, <c3,CAM_FRONT,200.8,513.3>, <c4,CAM_FRONT,1537.5,555.0>, <c5,CAM_FRONT,1217.5,513.3>, and <c6,CAM_FRONT_LEFT,1506.5,541.6>.",
-   "answer": "There is a white sedan to the back of the ego vehicle, a white sedan to the front right of the ego vehicle, a black SUV to the front left of the ego vehicle, and a red car to the front of the ego vehicle. The IDs of these objects are <c1,CAM_BACK,1350.0,535.0>, <c2,CAM_FRONT_RIGHT,400.8,575.8>, <c3,CAM_FRONT_LEFT,900.8,525.8>, and <c4,CAM_FRONT,1535.0,560.0>."
+   "answer": "There is a white truck to the front right of the ego vehicle, a white truck to the back of the ego vehicle, a black SUV to the front left of the ego vehicle, and a red car to the front of the ego vehicle. The IDs of these objects are <c1,CAM_FRONT_RIGHT,435.0,555.0>, <c2,CAM_BACK,265.0,510.0>, <c3,CAM_FRONT_LEFT,920.0,540.0>, and <c4,CAM_FRONT,1525.0,555.0>."
   },
   {
    "category": "prediction",

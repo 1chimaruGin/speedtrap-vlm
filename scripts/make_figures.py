@@ -7,6 +7,7 @@ Reads storage/runs/<experiment>_5ep/{log.jsonl, eval_behavior.json} and assets/d
 (scripts/make_demo.py), and writes into assets/:
     behavior_accuracy.png   steering / speed accuracy on all held-out behavior questions
     val_loss.png            validation loss over training, overall and on behavior questions
+    scale_up.png            image_can at 384x224 / 512x288 / 512x288 for 10 epochs (needs those runs' evals)
     demo_<n>.png            six cameras + CAN + every experiment's answer for one keyframe
     scene_demo.png          perception / prediction / planning answers on one keyframe (scene_demo.json)
     teaser.png              README header: front cameras, CAN, camera-only vs camera+CAN answer, headline numbers
@@ -107,6 +108,53 @@ def val_loss(runs: Path, suffix: str, out: Path):
     ax.legend(frameon=False, fontsize=8.5, loc="upper left", bbox_to_anchor=(1.0, 1.0))
     ax.set_title("Validation loss on held-out scenes, all question types\n"
                  "(fixed 400-question subset, measured every half epoch)", loc="left", fontsize=11)
+    fig.tight_layout()
+    fig.savefig(out)
+    plt.close(fig)
+
+
+# The scale-up steps of image_can: run folder, label, color (one blue hue, light -> dark = later step).
+SCALE_UP = [("image_can_5ep", "384×224, 5 epochs", "#9ecae1"),
+            ("image_can_512_5ep", "512×288, 5 epochs", "#4292c6"),
+            ("image_can_512_10ep", "512×288, 10 epochs", "#08519c")]
+
+
+def scale_up(runs: Path, out: Path):
+    """image_can at a higher image resolution, then trained twice as long: DriveLM match F1,
+    behavior exact match and validation loss, one panel each."""
+    runs_ok = [r for r in SCALE_UP if (runs / r[0] / "eval_drivelm.json").exists()]
+    if len(runs_ok) < 2:
+        return
+    fig, axes = plt.subplots(1, 3, figsize=(12, 3.4), gridspec_kw={"width_ratios": [1, 1, 1.35]})
+    panels = [("match_f1", "eval_drivelm.json", 1, "Object positions: match F1\n(121 questions, within 16 px)"),
+              ("exact_match", "eval_behavior.json", 100, "Behavior: exact match, %\n(388 questions)")]
+    for ax, (key, fname, scale, title) in zip(axes, panels):
+        vals = [json.loads((runs / r / fname).read_text())[key] * scale for r, _, _ in runs_ok]
+        ax.bar(range(len(vals)), vals, width=0.62, color=[c for *_, c in runs_ok], edgecolor="white", linewidth=2)
+        for i, v in enumerate(vals):
+            ax.text(i, v + max(vals) * 0.02, f"{v:.1f}", ha="center", va="bottom", fontsize=10, color=INK)
+        ax.set_xticks(range(len(vals)), [l.replace(", ", "\n") for _, l, _ in runs_ok], fontsize=8.5)
+        ax.tick_params(axis="x", length=0, labelcolor=INK)
+        ax.set_ylim(0, max(vals) * 1.18)
+        ax.grid(axis="x", visible=False)
+        ax.set_title(title, loc="left", fontsize=10.5)
+    ax = axes[2]
+    for r, label, color in runs_ok:
+        last = {}
+        for rec in map(json.loads, open(runs / r / "log.jsonl")):
+            if rec["kind"] == "val":
+                last[rec["step"]] = rec["val_loss"]
+        spe = json.loads((runs / r / "config.json").read_text())["steps_per_epoch"]
+        steps = sorted(s for s in last if s > 0)
+        xs, ys = [s / spe for s in steps], [last[s] for s in steps]
+        ax.plot(xs, ys, color=color, lw=2, label=label)
+    ax.legend(frameon=False, fontsize=8.5, loc="upper right")
+    ax.set_xlim(0, 10.3)
+    ax.set_xticks([0, 2, 4, 6, 8, 10])
+    ax.set_xlabel("epoch")
+    ax.set_title("Validation loss (400 held-out questions)", loc="left", fontsize=10.5)
+    fig.suptitle("image_can scale-up: sharper images, then twice the training", x=0.01, ha="left",
+                 fontsize=12, fontweight="bold")
     fig.tight_layout()
     fig.savefig(out)
     plt.close(fig)
@@ -296,6 +344,7 @@ def main():
     args.out_dir.mkdir(exist_ok=True)
     behavior_accuracy(args.runs_dir, args.suffix, args.out_dir / "behavior_accuracy.png")
     val_loss(args.runs_dir, args.suffix, args.out_dir / "val_loss.png")
+    scale_up(args.runs_dir, args.out_dir / "scale_up.png")
     if (args.out_dir / "demo.json").exists():
         demo(args.out_dir / "demo.json", args.image_root, args.out_dir)
         teaser(args.out_dir / "demo.json", args.image_root, args.runs_dir, args.suffix, args.out_dir / "teaser.png")
