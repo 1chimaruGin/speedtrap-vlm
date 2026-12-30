@@ -177,7 +177,7 @@ def main() -> None:
         nonlocal n_kf, missing_images
         out = collections.defaultdict(list)
         seen = 0
-        for sc_tok, sc in source.items():
+        for sc in source.values():
             for kf_tok, kf in sc["key_frames"].items():
                 if args.limit_keyframes and seen >= args.limit_keyframes:
                     return out

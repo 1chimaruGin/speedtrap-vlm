@@ -18,8 +18,16 @@ import torch
 from torch.utils.data import DataLoader
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from data import (EXPERIMENTS, IGNORE_INDEX, Collator, DriveLMDataset, compute_can_stats,  # noqa: E402
-                            load_processor, sequence_length, split_batch)
+from data import (  # noqa: E402
+    EXPERIMENTS,
+    IGNORE_INDEX,
+    Collator,
+    DriveLMDataset,
+    compute_can_stats,
+    load_processor,
+    sequence_length,
+    split_batch,
+)
 
 
 def main():

@@ -11,4 +11,5 @@ huggingface_hub>=0.24
 # falls back to a slow, memory-hungry PyTorch loop. Blackwell GPUs (RTX 50-series) need Triton >= 3.7.1.
 flash-linear-attention>=0.6   # tested with 0.6.1
 triton>=3.7.1                 # tested with 3.9.0
+pycocoevalcap          # eval.py --category drivelm (BLEU, ROUGE-L, CIDEr)
 matplotlib             # scripts/make_figures.py only

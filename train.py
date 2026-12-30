@@ -49,7 +49,15 @@ from pathlib import Path
 import torch
 from torch.utils.data import Sampler, Subset
 
-from data import EXPERIMENTS, DriveLMDataset, camera_list, compute_can_stats, load_processor, make_loader, parse_image_size
+from data import (
+    EXPERIMENTS,
+    DriveLMDataset,
+    camera_list,
+    compute_can_stats,
+    load_processor,
+    make_loader,
+    parse_image_size,
+)
 from models import SpeedtrapVLM
 
 PAUSED_EXIT = 75  # exit code after a pause request (SIGUSR1 / SIGTERM): checkpoint saved, resumable

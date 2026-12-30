@@ -18,8 +18,8 @@ from pathlib import Path
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from utils import BehaviorScorer  # noqa: E402
 from inference import Runner  # noqa: E402
+from utils import BehaviorScorer  # noqa: E402
 
 RUNS = ["image_can", "can_text", "image_only", "can_swapped", "can_only"]
 EXTRA = ["perception", "prediction", "planning"]  # one question of each for image_can
@@ -39,7 +39,7 @@ def pick(runs_dir: Path, suffix: str, n: int) -> list[str]:
             continue
         cands.append((BehaviorScorer.parse(ref), kf))
     chosen, seen_speed = [], set()
-    for (steer, speed), kf in sorted(cands, key=lambda c: (c[0][0] == "going straight", c[1])):
+    for (_steer, speed), kf in sorted(cands, key=lambda c: (c[0][0] == "going straight", c[1])):
         if speed not in seen_speed:
             chosen.append(kf)
             seen_speed.add(speed)

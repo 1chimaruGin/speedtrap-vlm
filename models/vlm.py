@@ -95,7 +95,7 @@ class SpeedtrapVLM(nn.Module):
         per_sample=True returns (mean loss, per-sample loss sums, per-sample token counts)."""
         inputs, extras = split_batch(batch)
         inputs = self.to_device(inputs)
-        with torch.autocast("cuda", dtype=torch.bfloat16), \
+        with torch.autocast(self.device.type, dtype=torch.bfloat16), \
                 self.can_context(inputs["input_ids"], extras.get("can_values"), extras.get("can_present")):
             return answer_only_loss(self.qwen, inputs, per_sample=per_sample)
 
@@ -103,7 +103,7 @@ class SpeedtrapVLM(nn.Module):
     def generate(self, inputs: dict, can_values=None, can_present=None, **generate_kwargs) -> torch.Tensor:
         """Token ids from qwen.generate(), prompt included. `inputs` come from the processor."""
         inputs = self.to_device(inputs)
-        with torch.autocast("cuda", dtype=torch.bfloat16), \
+        with torch.autocast(self.device.type, dtype=torch.bfloat16), \
                 self.can_context(inputs["input_ids"], can_values, can_present, once=True):
             return self.qwen.generate(**inputs, **generate_kwargs)
 

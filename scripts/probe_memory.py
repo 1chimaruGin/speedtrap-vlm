@@ -93,7 +93,7 @@ def main():
             torch.cuda.empty_cache()
             torch.cuda.reset_peak_memory_stats()
             try:
-                for step in range(2):  # second step includes optimizer state
+                for _ in range(2):  # second step includes optimizer state
                     torch.cuda.synchronize()
                     t = time.time()
                     loss = answer_only_loss(model, batch) if args.loss == "answer" else model(**batch).loss

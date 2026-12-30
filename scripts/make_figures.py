@@ -133,7 +133,7 @@ def scale_up(runs: Path, out: Path):
         ax.bar(range(len(vals)), vals, width=0.62, color=[c for *_, c in runs_ok], edgecolor="white", linewidth=2)
         for i, v in enumerate(vals):
             ax.text(i, v + max(vals) * 0.02, f"{v:.1f}", ha="center", va="bottom", fontsize=10, color=INK)
-        ax.set_xticks(range(len(vals)), [l.replace(", ", "\n") for _, l, _ in runs_ok], fontsize=8.5)
+        ax.set_xticks(range(len(vals)), [label.replace(", ", "\n") for _, label, _ in runs_ok], fontsize=8.5)
         ax.tick_params(axis="x", length=0, labelcolor=INK)
         ax.set_ylim(0, max(vals) * 1.18)
         ax.grid(axis="x", visible=False)
@@ -252,7 +252,7 @@ def teaser(demo_json: Path, image_root: Path, runs: Path, suffix: str, out: Path
     ax.barh(range(3), vals, color=[c for *_, c in labels], height=0.6, edgecolor="white", linewidth=2)
     for i, v in enumerate(vals):
         ax.text(v + 2, i, f"{v:.0f}%", va="center", fontsize=11, fontweight="bold" if i == 2 else "normal")
-    ax.set_yticks(range(3), [l for _, l, _ in labels])
+    ax.set_yticks(range(3), [label for _, label, _ in labels])
     ax.tick_params(axis="y", length=0, labelcolor=INK, labelsize=10)
     ax.set_xlim(0, 100)
     ax.set_xticks([0, 50, 100], ["0", "50", "100%"])

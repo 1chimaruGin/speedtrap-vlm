@@ -118,7 +118,7 @@ def check_hf_login() -> None:
     try:
         from huggingface_hub import whoami
     except ImportError:
-        raise SystemExit("huggingface_hub is not installed: pip install -r requirements-data.txt")
+        raise SystemExit("huggingface_hub is not installed: pip install -r requirements-data.txt") from None
     try:
         user = whoami()["name"]
     except Exception:
@@ -127,7 +127,7 @@ def check_hf_login() -> None:
             "  1. Accept the dataset terms at https://huggingface.co/datasets/OpenDriveLab/DriveLM\n"
             "  2. Run: hf auth login   (or set HF_TOKEN)\n"
             "Then run this script again."
-        )
+        ) from None
     log(f"[hf] logged in as {user}")
 
 
@@ -147,7 +147,7 @@ def download_drivelm(root: Path, with_v1_0: bool) -> None:
             raise SystemExit(
                 f"Download of {fname} failed: {e}\n"
                 "If this is a 401/403, accept the terms at https://huggingface.co/datasets/OpenDriveLab/DriveLM"
-            )
+            ) from e
 
 
 def extract_images(root: Path, state: dict) -> None:
@@ -177,7 +177,7 @@ def nuscenes_step(root: Path, state: dict, nusc_src: Path | None) -> bool:
     dl = ns / "downloads"
     dl.mkdir(parents=True, exist_ok=True)
     ok = True
-    for name, where in NUSC_ARCHIVES.items():
+    for name in NUSC_ARCHIVES:
         target = dl / name
         if not target.exists() and nusc_src and (nusc_src / name).exists():
             log(f"[nuscenes] copying {nusc_src / name} -> {target}")

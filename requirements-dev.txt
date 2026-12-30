@@ -1,0 +1,8 @@
+# Tests and lint. CPU only: install torch from https://download.pytorch.org/whl/cpu first.
+transformers>=5.0
+peft>=0.17
+accelerate
+pillow
+pycocoevalcap
+pytest>=8
+ruff>=0.6
