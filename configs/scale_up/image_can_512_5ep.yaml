@@ -1,0 +1,7 @@
+# Scale-up step 1: image_can at 512x288 (144 tokens per camera instead of 84), 5 epochs.
+experiment: image_can
+image_size: 512x288
+epochs: 5
+eval_every: 449
+save_every: 225
+output_dir: storage/runs/image_can_512_5ep

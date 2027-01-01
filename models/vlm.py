@@ -7,6 +7,7 @@
     vlm = SpeedtrapVLM.build(lora_r=16, train_projector=True, can_inputs=22, can_token_id=can_id)
     loss = vlm.loss(batch)                          # a batch from data.make_loader
     vlm.save(folder); vlm.load(folder)              # trainable.pt (+ can_encoder.pt)
+    vlm.load(export_folder)                         # or one model.safetensors (scripts/export_model.py)
     token_ids = vlm.generate(inputs, can_values, can_present, max_new_tokens=96)
 
 The vision encoder and the language model are two halves of one Hugging Face model (`vlm.qwen`);
@@ -28,6 +29,22 @@ from utils.losses import answer_only_loss
 from .can_encoder import CanEncoder, CanInjector
 from .llm import LanguageModel
 from .vision_encoder import VisionEncoder
+
+EXPORT_FILE = "model.safetensors"  # the exported model: trainable weights under "qwen.", CAN encoder under "can_encoder."
+
+
+def pack_export(trainable: dict[str, torch.Tensor], can_encoder: dict[str, torch.Tensor] | None) -> dict:
+    """trainable.pt and can_encoder.pt contents -> one flat dict for safetensors."""
+    out = {f"qwen.{k}": v.contiguous() for k, v in trainable.items()}
+    out.update({f"can_encoder.{k}": v.contiguous() for k, v in (can_encoder or {}).items()})
+    return out
+
+
+def unpack_export(state: dict[str, torch.Tensor]) -> tuple[dict, dict | None]:
+    """The inverse of pack_export: (trainable, can_encoder or None)."""
+    trainable = {k.removeprefix("qwen."): v for k, v in state.items() if k.startswith("qwen.")}
+    can = {k.removeprefix("can_encoder."): v for k, v in state.items() if k.startswith("can_encoder.")}
+    return trainable, can or None
 
 
 class SpeedtrapVLM(nn.Module):
@@ -148,6 +165,18 @@ class SpeedtrapVLM(nn.Module):
             torch.save(self.can_encoder.state_dict(), folder / "can_encoder.pt")
 
     def load(self, folder: Path) -> None:
-        self.load_trainable_state_dict(torch.load(folder / "trainable.pt", map_location="cpu"))
+        """Load a checkpoint folder from training (step_*) or an exported folder (model.safetensors)."""
+        folder = Path(folder)
+        if (folder / EXPORT_FILE).exists():
+            from safetensors.torch import load_file
+
+            trainable, can = unpack_export(load_file(folder / EXPORT_FILE))
+        else:
+            trainable = torch.load(folder / "trainable.pt", map_location="cpu")
+            can = torch.load(folder / "can_encoder.pt", map_location="cpu") if self.can_encoder is not None else None
+        self.load_trainable_state_dict(trainable)
+        if (self.can_encoder is None) != (can is None):
+            raise KeyError(f"{folder}: the checkpoint {'has' if can else 'lacks'} a CAN encoder, the model "
+                           f"{'lacks' if self.can_encoder is None else 'has'} one")
         if self.can_encoder is not None:
-            self.can_encoder.load_state_dict(torch.load(folder / "can_encoder.pt", map_location="cpu"))
+            self.can_encoder.load_state_dict(can)

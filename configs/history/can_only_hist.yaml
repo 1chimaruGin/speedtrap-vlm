@@ -1,0 +1,6 @@
+# CAN history: can_only plus the last 3 s of speed and acceleration (22 CAN inputs). 384x224, 5 epochs.
+experiment: can_only_hist
+epochs: 5
+eval_every: 449
+save_every: 225
+output_dir: storage/runs/can_only_hist_5ep

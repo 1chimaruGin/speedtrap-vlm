@@ -14,6 +14,8 @@ image_can), so run eval.py on both runs first.
     --pick rule  chosen without looking at any answer: the most keyframes, ties broken by the widest
                  speed range, then by name DriveLM only has images at its keyframes (about 2.5 s apart), so this is a
 slideshow at real keyframe times, not a video; the speed curve between keyframes is the real CAN data.
+
+Writes a light and a dark version (drive.gif and drive_dark.gif) in the style of scripts/figure_style.py.
 """
 from __future__ import annotations
 
@@ -21,17 +23,15 @@ import argparse
 import io
 import json
 import re
+import sys
 from collections import defaultdict
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import matplotlib.pyplot as plt  # noqa: E402
+from figure_style import THEMES, Theme, card, chip, panel_title, plain_axes, rounded_image, use, verdict  # noqa: E402
 from PIL import Image  # noqa: E402
 
-INK, MUTED, GRID = "#1f2328", "#59636e", "#d0d7de"
-BLUE, ORANGE, GREEN, RED = "#0072B2", "#E69F00", "#1a7f37", "#cf222e"
 FRONT = ["CAM_FRONT_LEFT", "CAM_FRONT", "CAM_FRONT_RIGHT"]
 
 
@@ -79,87 +79,96 @@ def main():
              if t0 - 1.5e6 <= p["utime"] <= t_end + 1.5e6]
     kf_t = [(keyframe_time(r) - t0) / 1e6 for r in recs]
     kf_v = [r["can"]["speed_kmh"] for r in recs]
+
+    for t in THEMES:
+        use(t)
+        score = write_gif(t, args, recs, preds, curve, kf_t, kf_v)
+    print(f"{args.scene}: {len(recs)} keyframes over {kf_t[-1]:.1f} s; cameras only {score['image_only']}/{len(recs)}, "
+          f"cameras + CAN {score['image_can']}/{len(recs)} right; wrote {args.out} and its _dark version "
+          f"({args.out.stat().st_size / 1e6:.1f} MB)")
+
+
+def frame(t: Theme, args, recs, i, preds, curve, kf_t, kf_v, score) -> Image.Image:
+    """One keyframe: the front cameras, the speed curve so far, and both models' answers."""
+    r = recs[i]
+    ref = r["texts"][0]["assistant"]
+    by_cam = {p.split("/")[0]: p for p in r["images"]}
+    fig = plt.figure(figsize=(10, 5.9), dpi=120)
+    W, H = fig.get_size_inches()
+    gap = 0.008
+    w = (1 - 2 * gap) / 3
+    h = w * W / H * 9 / 16
+    top = 0.905
+    for j, cam in enumerate(FRONT):
+        ax = fig.add_axes([j * (w + gap), top - h, w, h])
+        rounded_image(ax, Image.open(args.image_root / by_cam[cam]).convert("RGB").resize((640, 360), Image.LANCZOS),
+                      radius=0.04)
+        chip(ax, t, 0.035, 0.92, cam.replace("CAM_", "").replace("_", " ").lower(), size=7.5)
+    fig.text(0.004, 0.975, f"Driving through held-out {args.scene}", fontsize=13, fontweight="semibold",
+             color=t.ink, va="top")
+    fig.text(0.996, 0.972, f"keyframe {i + 1} of {len(recs)}  ·  t = {kf_t[i]:.1f} s", fontsize=9.5,
+             color=t.ink2, va="top", ha="right")
+
+    ax = fig.add_axes([0.055, 0.09, 0.36, 0.34])
+    ax.plot([x for x, _ in curve], [v for _, v in curve], color=t.axis, lw=2)
+    ax.plot([x for x, _ in curve if x <= kf_t[i]], [v for x, v in curve if x <= kf_t[i]], color=t.blue, lw=2.4)
+    ax.scatter(kf_t, kf_v, s=26, color=t.surface, edgecolors=t.ink2, zorder=3, linewidths=1.2)
+    ax.scatter([kf_t[i]], [kf_v[i]], s=110, color=t.blue, edgecolors=t.surface, zorder=4, linewidths=2)
+    ax.annotate(f"{kf_v[i]:.1f} km/h", (kf_t[i], kf_v[i]), xytext=(0, 11), textcoords="offset points",
+                ha="center", fontsize=9.5, fontweight="semibold", color=t.ink)
     vmax = max(v for _, v in curve)
+    ax.set_ylim(min(0, min(v for _, v in curve)) - 1, vmax * 1.35 + 2)
+    ax.set_xlim(curve[0][0], curve[-1][0])
+    ax.set_xlabel("time in scene (s)", fontsize=8.5)
+    ax.grid(axis="x", visible=False)
+    panel_title(ax, t, "Speed from the CAN bus", "km/h · dots are keyframes")
 
-    frames, durations = [], []
-    score = {"image_only": 0, "image_can": 0}
-    for i, r in enumerate(recs):
-        ref = r["texts"][0]["assistant"]
-        by_cam = {p.split("/")[0]: p for p in r["images"]}
-        fig = plt.figure(figsize=(10, 5.9), dpi=100)
-        fig.patch.set_facecolor("white")
-        for j, cam in enumerate(FRONT):
-            ax = fig.add_axes([0.005 + j * 0.332, 0.545, 0.328, 0.37])
-            im = Image.open(args.image_root / by_cam[cam]).convert("RGB")
-            ax.imshow(im.resize((520, 292)), aspect="auto")
-            ax.set_axis_off()
-            ax.text(0.02, 0.95, cam.replace("CAM_", "").replace("_", " ").lower(), transform=ax.transAxes,
-                    fontsize=8, color="white", va="top", bbox=dict(boxstyle="round,pad=0.25", fc="black", alpha=0.55, lw=0))
-        fig.text(0.008, 0.975, f"Driving through held-out {args.scene}", fontsize=12.5, fontweight="bold",
-                 color=INK, va="top")
-        fig.text(0.992, 0.975, f"keyframe {i + 1}/{len(recs)}   ·   t = {kf_t[i]:.1f} s", fontsize=10,
-                 color=MUTED, va="top", ha="right")
-
-        # speed curve with a cursor at this keyframe
-        ax = fig.add_axes([0.065, 0.085, 0.36, 0.38])
-        ax.plot([t for t, _ in curve], [v for _, v in curve], color=GRID, lw=2)
-        ax.plot([t for t, _ in curve if t <= kf_t[i]], [v for t, v in curve if t <= kf_t[i]], color=BLUE, lw=2.2)
-        ax.scatter(kf_t, kf_v, s=22, color="white", edgecolors=MUTED, zorder=3, linewidths=1.2)
-        ax.scatter([kf_t[i]], [kf_v[i]], s=90, color=BLUE, edgecolors="white", zorder=4, linewidths=1.5)
-        ax.annotate(f"{kf_v[i]:.1f} km/h", (kf_t[i], kf_v[i]), xytext=(0, 10), textcoords="offset points",
-                    ha="center", fontsize=9.5, fontweight="bold", color=BLUE,
-                    bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
-        ax.set_ylim(min(0, min(v for _, v in curve)) - 1, vmax * 1.3 + 2)
-        ax.set_xlim(curve[0][0], curve[-1][0])
-        ax.set_xlabel("time in scene (s)", fontsize=8.5, color=MUTED)
-        ax.set_title("speed from the CAN bus (km/h)", fontsize=9.5, loc="left", color=INK)
-        for side in ("top", "right"):
-            ax.spines[side].set_visible(False)
-        ax.spines["left"].set_color(GRID)
-        ax.spines["bottom"].set_color(GRID)
-        ax.tick_params(colors=MUTED, labelsize=8)
-        ax.grid(color=GRID, lw=0.5)
-
-        # answers
-        ax = fig.add_axes([0.47, 0.03, 0.525, 0.47])
-        ax.set_axis_off()
-        ax.text(0, 0.97, "Q: Predict the behavior of the ego vehicle.", fontsize=10, fontweight="bold", color=INK, va="top")
-        ax.text(0, 0.84, "reference", fontsize=8.5, color=MUTED, va="top")
-        ax.text(0, 0.765, ref.replace(". The", ".\nThe"), fontsize=9.3, color=INK, va="top", linespacing=1.35)
-        y = 0.52
-        for e, label, color in (("image_only", "cameras only", ORANGE), ("image_can", "cameras + CAN", BLUE)):
-            ans = preds[(e, r["keyframe"])]
-            ok = ans == ref
+    ax = plain_axes(fig, [0.465, 0.03, 0.535, 0.44])
+    rows = [("REFERENCE", ref, None), ("CAMERAS ONLY", preds[("image_only", r["keyframe"])], "image_only"),
+            ("CAMERAS + CAN", preds[("image_can", r["keyframe"])], "image_can")]
+    ch, g = 0.3, 0.05
+    y = 1.0 + g
+    for label, text, e in rows:
+        y -= ch + g
+        card(ax, t, 0, y, 1, ch, radius=0.03)
+        ax.text(0.03, y + ch - 0.07, label, fontsize=7.5, color=t.blue if e == "image_can" else t.ink2,
+                fontweight="semibold", va="center")
+        ax.text(0.03, y + ch * 0.36, text.replace(". The", ".\nThe"), fontsize=8.8,
+                color=t.ink2 if e is None else t.ink, va="center", linespacing=1.35)
+        if e:
+            ok = text == ref
             score[e] += ok
-            ax.text(0, y, label, fontsize=8.5, color=color, fontweight="bold", va="top")
-            ax.text(0.30, y, f"{score[e]}/{i + 1} right so far", fontsize=8, color=MUTED, va="top")
-            ax.text(0.97, y - 0.06, "✓" if ok else "✗", fontsize=17, color=GREEN if ok else RED, ha="right",
-                    va="top", fontweight="bold")
-            ax.text(0, y - 0.075, ans.replace(". The", ".\nThe"), fontsize=9.3, color=INK, va="top", linespacing=1.35)
-            y -= 0.26
-        buf = io.BytesIO()
-        fig.savefig(buf, format="png", facecolor="white")
-        plt.close(fig)
-        frames.append(Image.open(buf).convert("RGB"))
-        durations.append(args.hold_ms)
+            verdict(ax, t, 0.97, y + ch - 0.07, ok, size=7.5)
+            ax.text(0.78, y + ch - 0.07, f"{score[e]}/{i + 1} so far", fontsize=7.5, color=t.ink2, va="center",
+                    ha="right")
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", facecolor=t.surface)
+    plt.close(fig)
+    return Image.open(buf).convert("RGB")
+
+
+def write_gif(t: Theme, args, recs, preds, curve, kf_t, kf_v) -> dict:
+    score = {"image_only": 0, "image_can": 0}
+    frames = [frame(t, args, recs, i, preds, curve, kf_t, kf_v, score) for i in range(len(recs))]
+    durations = [args.hold_ms] * len(frames)
     durations[-1] = args.hold_ms * 2  # pause on the last keyframe before looping
 
     # one shared palette keeps the file small and the colours steady between frames
     strip = Image.new("RGB", (frames[0].width, frames[0].height * len(frames)))
     for k, f in enumerate(frames):
         strip.paste(f, (0, k * f.height))
-    # photos get 240 colours; the interface colours get exact slots so text and marks stay true
-    photo = strip.quantize(colors=240, method=Image.Quantize.MEDIANCUT).getpalette()[: 240 * 3]
-    ui = ["#ffffff", "#000000", INK, MUTED, GRID, BLUE, ORANGE, GREEN, RED]
+    # photos get 236 colours; the interface colours get exact slots so text and marks stay true
+    photo = strip.quantize(colors=236, method=Image.Quantize.MEDIANCUT).getpalette()[: 236 * 3]
+    ui = ["#ffffff", "#000000", t.surface, t.card, t.border, t.ink, t.ink2, t.axis, t.grid, t.blue, t.good, t.bad,
+          t.scrim]
     ui_rgb = [int(c[k: k + 2], 16) for c in ui for k in (1, 3, 5)]
     palette = Image.new("P", (1, 1))
     palette.putpalette(ui_rgb + photo + [0] * (768 - len(ui_rgb) - len(photo)))
     gif = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    gif[0].save(args.out, save_all=True, append_images=gif[1:], duration=durations, loop=0, optimize=True)
-    print(f"{args.scene}: {len(recs)} keyframes over {kf_t[-1]:.1f} s; cameras only {score['image_only']}/{len(recs)}, "
-          f"cameras + CAN {score['image_can']}/{len(recs)} right; wrote {args.out} "
-          f"({args.out.stat().st_size / 1e6:.1f} MB)")
+    out = args.out.with_name(f"{args.out.stem}{t.suffix}.gif")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    gif[0].save(out, save_all=True, append_images=gif[1:], duration=durations, loop=0, optimize=True)
+    return score
 
 
 if __name__ == "__main__":

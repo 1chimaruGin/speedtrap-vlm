@@ -101,3 +101,40 @@ def test_can_vector_with_history(split, qwen_processor):
     assert values[7:].tolist() == pytest.approx([0.9, 0.4, 1.0])
     values, present = ds.can_tensor(None)
     assert not present and torch.equal(values, torch.zeros(10))
+
+
+# ---------------------------------------------------------------- inference on raw inputs
+def predictor(qwen_processor, experiment):
+    from inference import Predictor
+
+    proc, _ = qwen_processor
+    config = {"experiment": experiment, "image_size": "64x64", "cameras": CAMS, "can_tokens": 4,
+              "can_inputs": 4 if experiment in ("image_can", "can_only") else 0, "can_stats": STATS}
+    return Predictor(config, proc)
+
+
+@pytest.mark.parametrize("experiment", ["image_can", "can_text", "can_only", "image_only"])
+def test_predictor_builds_the_training_prompt(split, qwen_processor, experiment):
+    """Raw inputs (images, CAN, question) give exactly the prompt and CAN vector training used."""
+    from inference import Sample
+
+    ds = make(split, qwen_processor, experiment=experiment, n_can_tokens=4)
+    p = predictor(qwen_processor, experiment)
+    r = ds.record(0)
+    cams, ims = ds._images(r) if ds.exp.use_images else ([], [])
+    sample = Sample(r["texts"][0]["user"], images=dict(zip(cams, ims, strict=True)), can=r["can"])
+    assert p.prompt(sample) == ds.prompt_text(r, cams)
+    assert [im.size for im in p.images(sample)] == [im.size for im in ims]
+    if ds.exp.can_mode == "tensor":
+        assert torch.equal(p.can(sample)[0], ds.can_tensor(r["can"])[0])
+
+
+def test_predictor_resizes_images_and_needs_every_camera(qwen_processor):
+    from inference import Sample
+
+    p = predictor(qwen_processor, "image_can")
+    big = Image.new("RGB", (1600, 900))
+    assert [im.size for im in p.images(Sample("q", images={c: big for c in CAMS}))] == [(64, 64)] * 2
+    with pytest.raises(ValueError, match="CAM_BACK"):
+        p.images(Sample("q", images={"CAM_FRONT": big}))
+    assert p.can(Sample("q"))[1] is False  # no CAN: the encoder's "missing" vectors

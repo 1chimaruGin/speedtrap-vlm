@@ -3,6 +3,8 @@ transformers>=5.0
 peft>=0.17
 accelerate
 pillow
+pyyaml
+wandb
 pycocoevalcap
 pytest>=8
 ruff>=0.6

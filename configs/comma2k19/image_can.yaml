@@ -1,0 +1,13 @@
+# comma2k19 (data/build_comma2k19.py): one front camera at 512x384 (4:3, like the 640x480 frames) and
+# the 4 CAN values. 1 epoch = 47,944 keyframes, each one sample holding all its questions (up to 4).
+# Samples are about 360 tokens, a quarter of a nuScenes sample, so 8 fit in one micro-batch.
+experiment: image_can
+data: storage/comma2k19
+image_size: 512x384
+epochs: 1
+questions_per_keyframe: 0
+batch_size: 8
+grad_accum: 1
+eval_every: 1000
+save_every: 500
+output_dir: storage/runs/comma2k19_image_can_1ep

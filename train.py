@@ -15,9 +15,13 @@ is kept; 0 = all). The loss is on answer tokens only (utils.answer_only_loss). T
 and reports the loss overall and per question category on a fixed random subset of the held-out
 scenes.
 
+    python train.py --config configs/scale_up/image_can_512_10ep.yaml   # the headline model
     python train.py --experiment image_can                         # 1 epoch, 4 packs of 8 questions x accumulation 2
     python train.py --experiment image_can --resume auto           # continue from the newest checkpoint
     python train.py --experiment image_can --resume auto --eval-only --val-batches 0   # full val loss
+
+A config file (configs/*.yaml) sets any of the options below by their names (image_size: 512x288);
+options given on the command line override it.
 
 Pausing: send SIGUSR1 or SIGTERM (kill <pid>) and the run saves a checkpoint after the current
 optimizer step, then exits with code 75; --resume auto continues from there. scripts/train_queue.py
@@ -29,6 +33,7 @@ Output (--output-dir, default storage/runs/<experiment>):
     step_000500/          checkpoint: trainable.pt (LoRA + projector), can_encoder.pt, state.pt
                           (optimizer, scheduler, data position, RNG) - only the newest --keep are kept
     finished.json         written when training has reached its last step
+    wandb_run.json        with --wandb: the W&B run this folder logs to (utils/tracking.py)
 
 Code layout: parse_args() reads the command line; Trainer builds the data, the model and the
 optimizer, and has validate(), train() and the checkpoint methods; the small classes before it
@@ -59,6 +64,7 @@ from data import (
     parse_image_size,
 )
 from models import SpeedtrapVLM
+from utils.tracking import PROJECT, Tracker
 
 PAUSED_EXIT = 75  # exit code after a pause request (SIGUSR1 / SIGTERM): checkpoint saved, resumable
 VAL_SUBSET_SEED = 1234  # the validation subset is the same for every run and --seed
@@ -72,9 +78,21 @@ MUST_MATCH_ON_RESUME = (("questions_per_keyframe", 0), ("sample_seed", 0), ("pac
 
 
 # ============================================================================ command line
+def load_config(path: Path) -> dict:
+    """A YAML config: train.py option names (dashes or underscores) mapped to their values."""
+    import yaml
+
+    cfg = yaml.safe_load(Path(path).read_text()) or {}
+    if not isinstance(cfg, dict):
+        raise ValueError(f"{path}: expected a mapping of option names to values")
+    return {k.replace("-", "_"): v for k, v in cfg.items()}
+
+
 def parse_args(argv=None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--experiment", required=True, choices=list(EXPERIMENTS))
+    ap.add_argument("--config", type=Path, default=None,
+                    help="YAML file of option values (configs/); options on the command line override it")
+    ap.add_argument("--experiment", default=None, help=f"one of: {', '.join(EXPERIMENTS)}")
     ap.add_argument("--data", type=Path, default=Path("storage/processed"), help="output folder of data/build_dataset.py")
     ap.add_argument("--model", default="Qwen/Qwen3.5-2B")
     ap.add_argument("--image-size", default="384x224", help="WxH, multiples of 32")
@@ -116,7 +134,20 @@ def parse_args(argv=None) -> argparse.Namespace:
     ap.add_argument("--keep", type=int, default=2, help="checkpoints kept")
     ap.add_argument("--resume", default=None, help="checkpoint folder, or 'auto' for the newest in --output-dir")
     ap.add_argument("--eval-only", action="store_true", help="load --resume (if given), run validation, exit")
+    ap.add_argument("--wandb", action="store_true", help="also log to Weights & Biases (run `wandb login` once)")
+    ap.add_argument("--wandb-project", default=PROJECT)
+    ap.add_argument("--wandb-entity", default=None, help="W&B user or team; default: your default entity")
+    pre, _ = ap.parse_known_args(argv)
+    if pre.config:
+        cfg = load_config(pre.config)
+        known = {a.dest for a in ap._actions}
+        unknown = sorted(set(cfg) - known - {"config"})
+        if unknown:
+            ap.error(f"{pre.config}: unknown option(s) {', '.join(unknown)}")
+        ap.set_defaults(**cfg)  # string values go through each option's type, like command-line values
     args = ap.parse_args(argv)
+    if args.experiment not in EXPERIMENTS:
+        ap.error(f"--experiment (or `experiment:` in the config) must be one of: {', '.join(EXPERIMENTS)}")
     args.output_dir = args.output_dir or Path("storage/runs") / args.experiment
     args.size = parse_image_size(args.image_size)
     if args.image_cache is None:
@@ -154,15 +185,18 @@ def warmup_cosine(warmup: int, total: int, floor: float = 0.1):
 
 
 class Logger:
-    """Appends one JSON line per record to log.jsonl and prints it."""
+    """Appends one JSON line per record to log.jsonl, prints it, and hands it to the tracker (W&B)."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, tracker: Tracker | None = None):
         self.path = path
+        self.tracker = tracker
 
     def __call__(self, kind: str, **rec) -> None:
         rec = {"kind": kind, "time": round(time.time(), 1), **rec}
         with open(self.path, "a") as f:
             f.write(json.dumps(rec) + "\n")
+        if self.tracker is not None:
+            self.tracker.log(rec)
         shown = " ".join(f"{k}={v:.4g}" if isinstance(v, float) else f"{k}={v}"
                          for k, v in rec.items() if k not in ("kind", "time"))
         print(f"[{kind}] {shown}", flush=True)
@@ -240,6 +274,12 @@ class Trainer:
             self.load_checkpoint(self.resume_from)
         if not self.resume_from or not self.config_path.exists():
             self._write_config()
+        config = json.loads(self.config_path.read_text())
+        group = args.config.parent.name if args.config else None  # ablation / history / scale_up
+        self.tracker = Tracker(self.out, args.wandb, project=args.wandb_project, entity=args.wandb_entity,
+                               config={**config, "config_file": str(args.config) if args.config else None},
+                               group=group)
+        self.log.tracker = self.tracker
 
     # ------------------------------------------------------------------ setup
     def _saved_config(self) -> dict | None:
@@ -416,6 +456,7 @@ class Trainer:
                 if self.step >= self.total_steps or self.micro_in_epoch >= batches_per_epoch:
                     break
         (self.out / "finished.json").write_text(json.dumps({"step": self.step, "time": round(time.time(), 1)}))
+        self.tracker.finish()
         print(f"finished: {self.out}", flush=True)
 
     def _optimizer_step(self) -> float:
@@ -447,6 +488,7 @@ class Trainer:
             if not saved:
                 self.save_checkpoint()
             self.log("paused", step=self.step, epoch=self.epoch, micro_in_epoch=self.micro_in_epoch)
+            self.tracker.finish()  # resuming continues the same W&B run (wandb_run.json)
             sys.exit(PAUSED_EXIT)
 
 
@@ -455,6 +497,7 @@ def main(argv=None):
     trainer.print_summary()
     if trainer.args.eval_only:
         trainer.validate()
+        trainer.tracker.finish()
     else:
         trainer.train()
 

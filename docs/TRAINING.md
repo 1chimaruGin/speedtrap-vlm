@@ -1,10 +1,14 @@
 # Training
 
 ```bash
+python train.py --config configs/scale_up/image_can_512_10ep.yaml   # the headline model
+python train.py --config configs/ablation/can_only.yaml --epochs 1  # a config, with an override
 python train.py --experiment image_can                     # 1 epoch: 4 packs of 8 questions, gradient accumulation 2
 python train.py --experiment image_can --resume auto       # continue from the newest checkpoint
 python train.py --experiment image_can --resume auto --eval-only --val-batches 0   # val loss on all held-out scenes
 ```
+
+**Configs.** Every reported run has a YAML file in `configs/` (`ablation/`, `history/`, `scale_up/`, and `comma2k19/` for the [comma2k19](DATA.md#5-comma2k19-highway-driving-questions-from-the-signals) runs). Its keys are `train.py` option names, and options on the command line override them. The settings each run actually used are also saved in its `config.json`.
 
 Each run trains LoRA (r=16) on the language model and the vision-to-language projector; `--no-train-projector` freezes the projector. The vision encoder stays frozen. For `image_can`, `can_only`, `can_swapped` and the `*_hist` experiments it also trains the CAN encoder (`models/can_encoder.py`). This small MLP maps the normalized CAN values (4, or 22 with the 3-second history) to 4 vectors (`--can-tokens`), which replace the embeddings of 4 `<|can_pad|>` placeholder tokens in the prompt. Its output starts at the size of ordinary token embeddings (RMS 0.015), so the CAN tokens are neither invisible nor overwhelming at the start of training.
 
@@ -25,14 +29,16 @@ Each run trains LoRA (r=16) on the language model and the vision-to-language pro
 - **Several runs in a row:** `scripts/train_queue.py` runs experiments one after another in the background and can be paused, for example to free the GPU for something else:
 
   ```bash
-  python scripts/train_queue.py start image_only can_text can_swapped can_only --suffix _5ep -- --epochs 5 --save-every 225
+  python scripts/train_queue.py start configs/ablation/*.yaml   # one run per config
+  python scripts/train_queue.py start image_only can_text --suffix _5ep -- --epochs 5 --save-every 225   # or experiment names
   python scripts/train_queue.py status
   python scripts/train_queue.py pause    # checkpoint after the current step, stop, GPU free in seconds
   python scripts/train_queue.py start    # continue where it stopped; finished runs are skipped
   ```
 
-  Its log is `storage/runs/queue.log`; each run's console output goes to `storage/runs/<experiment><suffix>.out`. On WSL, also keep Windows from sleeping while training: sleep pauses the whole Linux VM and with it the run.
-- **Logs:** every logged step and validation goes to `log.jsonl`.
+  Its log is `storage/runs/queue.log`; each run's console output goes to `storage/runs/<run folder>.out`. On WSL, also keep Windows from sleeping while training: sleep pauses the whole Linux VM and with it the run.
+- **Logs:** every logged step and validation goes to `log.jsonl`. With `--wandb` it also goes to Weights & Biases (run `wandb login` once); `scripts/wandb_import.py` copies finished runs there from their logs.
+- **Pipeline (DVC):** `dvc.yaml` describes the whole project as stages, data → image cache → training → evaluation → figures, each with its inputs and outputs. `dvc dag` draws it, `dvc metrics show` lists every eval score, `dvc params diff` shows changed config values, and `dvc repro <stage>` rebuilds one result and whatever it depends on. DVC only records hashes here: the data's license keeps it out of any remote. Training stages take hours, so run them on purpose, one at a time.
 - **Options:** `python train.py --help` lists them all (learning rates, steps or epochs, cameras, image size, seed).
 
 Epoch time on the RTX 5070 Ti, 6 cameras at 384x224, batch 4 × gradient accumulation 2, measured over short runs of `image_can` (validation time not included):

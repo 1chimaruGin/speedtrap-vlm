@@ -75,4 +75,39 @@ Step time grows in proportion to batch size (about 0.37 s per worst-case sample)
 
 Experiments (`data.EXPERIMENTS`): `image_only`, `image_can` (normalized CAN vector for a separate encoder, written at the `<|can_pad|>` placeholders), `can_text` (CAN as a sentence in the prompt), `can_only` (no images), `can_swapped` (another scene's CAN, fixed seed), and `image_can_hist`, `can_only_hist` and `can_text_hist`, which add the 3-second CAN history. With the encoder, history makes the CAN vector 22 numbers instead of 4: the current 4, then speed, acceleration and a valid flag (1 = recorded, 0 = missing) for each of the 6 steps. Labels cover only the answer and its `<|im_end|>`. Thinking is off, so the prompt ends with `<think>\n\n</think>\n\n`, as it does at generation time.
 
+## 5. comma2k19: highway driving, questions from the signals
+
+[comma2k19](https://github.com/commaai/comma2k19) (MIT, comma.ai) is 33 hours of California highway commuting: 2,035 one-minute segments from 178 drives, by a Toyota RAV4 (`Chunk_1`–`2`) and a Honda Civic (`Chunk_3`–`10`), about 100 GB. Each segment has the front camera (1164×874, 20 fps), CAN bus (speed, steering angle, radar tracks), an IMU, GNSS and a fused pose for every frame, all on one clock. It has no language labels, so `data/build_comma2k19.py` writes questions from the signals, in the same JSONL format as DriveLM-nuScenes:
+
+```bash
+python data/build_comma2k19.py --raw /path/to/comma2k19 --limit 20         # 20 segments, labels only, to look at
+python data/build_comma2k19.py --raw /path/to/comma2k19 --extract --workers 8   # everything (~3 min labels, ~20 min images)
+```
+
+One keyframe every 2 s, with at least 3 s of signals on both sides: 54,714 keyframes (47,944 train, 6,770 val) and 196,000 questions. Each keyframe gets up to four questions:
+
+| Category | Question | Answer, from |
+| --- | --- | --- |
+| behavior (now) | What is the ego vehicle doing now? | DriveLM's form, "The ego vehicle is going straight. The ego vehicle is driving fast.", from yaw rate and speed |
+| perception (now) | Is there a vehicle ahead of the ego vehicle in its lane? | "Yes, about 35 meters ahead." / "No.", from radar |
+| prediction (next) | What will the ego vehicle do in the next 3 seconds? | "The ego vehicle will slow down and go straight.", from the speed and heading change |
+| prediction (next) | How will the distance to the vehicle ahead change in the next 3 seconds? | smaller / about the same / larger, from the same radar track 3 s later |
+
+- **The model never sees radar.** The vehicle-ahead questions must be answered from the camera, and the "next" questions test whether the CAN input and its 3 s history help predict what happens next.
+- **Same CAN input as nuScenes:** speed (km/h), acceleration (m/s², from the change in CAN speed), yaw rate (rad/s, from the fused pose) and steering wheel angle (rad), all left positive, plus the same 3 s history. The model and `data/dataset.py` work unchanged.
+- **Absolute speed classes for highways:** not moving below 1 km/h, slowly below 30, normal speed below 60, fast below 100, and very fast above that. nuScenes' classes are relative to slow city traffic.
+- **The vehicle ahead** is the nearest radar track in the ego lane (±1.8 m, the lane bent by the current turn), within 80 m. Tracks that are not moving count only when closer than 30 m or when the ego vehicle is nearly stopped: far stationary returns are mostly signs and bridges.
+- **Split by drive:** 10% of each car's drives are validation, fixed by the seed, so no drive has keyframes in both splits.
+- **Yaw from the pose, not the gyro.** The logged gyro is corrected by an online bias estimate that is off by up to 0.06 rad/s in some Civic drives: parked cars read as turning, and gentle curves leaned left 2:1. The heading of `global_pose/frame_orientations` has no such drift: it reads 0 when stopped and follows steering × speed (correlation 0.91–1.00). With it, left and right turns are balanced (7,173 vs 7,133 slight steering).
+- Images are stored at 640×480 (about 25 KB each, 1.3 GB in all); the dataset resizes them to the training size. At 512×384, a sample is about 360 tokens. Only the raw `Chunk_*` folders are read.
+
+Training and scoring use the same scripts as nuScenes, with the configs in `configs/comma2k19/`:
+
+```bash
+python train.py --config configs/comma2k19/image_can.yaml        # also image_can_hist.yaml, image_only.yaml
+python eval.py --run storage/runs/comma2k19_image_can_1ep --category comma2k19
+```
+
+One epoch is 47,944 samples (one per keyframe, holding all its questions), 5,993 steps of 8. `--category comma2k19` (`utils.Comma2k19Scorer`) answers the questions of 1,000 keyframes spread over all 18 val drives (3,628 questions; `--keyframes 0` for all) and scores each question kind by the parts of its answer: steering and speed class (behavior), yes/no and distance error (vehicle ahead), speed change and turn (next 3 s), and the gap class. The classes are unbalanced: on those 1,000 keyframes, always answering "keep its speed" is right 70% of the time, "go straight" 73%, "a vehicle ahead" 67% and "the gap stays about the same" 55%. So every part also reports this majority baseline and the macro recall (the mean per-class recall; the majority baseline scores 1 / number of classes on it).
+
 [← back to the README](../README.md)

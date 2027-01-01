@@ -6,6 +6,9 @@ transformers>=5.0      # Qwen3.5 (model_type qwen3_5); tested with 5.27.1
 peft>=0.17             # tested with 0.22.0
 accelerate
 pillow
+pyyaml                 # configs/*.yaml
+wandb                  # experiment tracking (train.py --wandb)
+dvc                    # pipeline (dvc.yaml); optional
 huggingface_hub>=0.24
 # Fast kernels for Qwen3.5's Gated DeltaNet layers (18 of its 24 layers). Without them transformers
 # falls back to a slow, memory-hungry PyTorch loop. Blackwell GPUs (RTX 50-series) need Triton >= 3.7.1.
@@ -13,3 +16,4 @@ flash-linear-attention>=0.6   # tested with 0.6.1
 triton>=3.7.1                 # tested with 3.9.0
 pycocoevalcap          # eval.py --category drivelm (BLEU, ROUGE-L, CIDEr)
 matplotlib             # scripts/make_figures.py only
+gradio>=5              # app.py (the demo) only; tested with 6.34

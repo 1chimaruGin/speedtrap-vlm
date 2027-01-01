@@ -1,0 +1,12 @@
+# comma2k19 baseline without CAN: the front camera only. Against image_can, this shows what the CAN values add.
+# Everything else as configs/comma2k19/image_can.yaml.
+experiment: image_only
+data: storage/comma2k19
+image_size: 512x384
+epochs: 1
+questions_per_keyframe: 0
+batch_size: 8
+grad_accum: 1
+eval_every: 1000
+save_every: 500
+output_dir: storage/runs/comma2k19_image_only_1ep

@@ -121,6 +121,40 @@ def load_processor(model_id: str = "Qwen/Qwen3.5-2B", image_size: tuple[int, int
     return proc, tok.convert_tokens_to_ids(CAN_TOKEN)
 
 
+# ---------------------------------------------------------------------------- prompt pieces
+# Module-level so that inference on raw inputs (inference.Predictor, app.py) builds exactly the
+# prompt and CAN vector that training saw, without a JSONL file.
+def can_vector(can: dict | None, can_stats: dict, history_steps: int = 0) -> tuple[torch.Tensor, bool]:
+    """Normalized CAN vector and whether CAN was present. With history, each step adds speed,
+    accel and a valid flag; a step with no record (e.g. before the log starts) is (0, 0, 0), the
+    mean with valid = 0."""
+    if not can:
+        return torch.zeros(n_can_inputs(history_steps)), False
+    m, s = can_stats["mean"], can_stats["std"]
+    vals = [0.0 if can.get(k) is None else (float(can[k]) - m[k]) / s[k] for k in CAN_FIELDS]
+    if history_steps:
+        h = can["history"]
+        for i in range(history_steps):
+            ok = all(h[k][i] is not None for k in HISTORY_FIELDS)
+            vals += [(float(h[k][i]) - m[k]) / s[k] if ok else 0.0 for k in HISTORY_FIELDS] + [float(ok)]
+    return torch.tensor(vals, dtype=torch.float32), True
+
+
+def prompt_content(question: str, cams: list[str], experiment: Experiment, n_can_tokens: int = 1,
+                   can: dict | None = None) -> list[dict]:
+    """The user turn as chat-template content: one line per camera, then the vehicle state
+    (placeholders for the CAN encoder, or a sentence), then the question."""
+    content = []
+    for cam in cams:
+        content += [{"type": "text", "text": f"{cam}: "}, {"type": "image"}, {"type": "text", "text": "\n"}]
+    if experiment.can_mode == "tensor":
+        content.append({"type": "text", "text": "Vehicle state: " + CAN_TOKEN * n_can_tokens + "\n"})
+    elif experiment.can_mode == "text":
+        content.append({"type": "text", "text": can_sentence(can, history=experiment.can_history) + "\n"})
+    content.append({"type": "text", "text": question})
+    return content
+
+
 # ---------------------------------------------------------------------------- dataset
 class DriveLMDataset(Dataset):
     """Reads a JSONL split lazily (byte offsets), so memory stays small with many workers.
@@ -251,18 +285,8 @@ class DriveLMDataset(Dataset):
         return n_can_inputs(self.history_steps)
 
     def can_tensor(self, can: dict | None) -> tuple[torch.Tensor, bool]:
-        """Normalized CAN vector. With history, each step adds speed, accel and a valid flag; a step
-        with no record (e.g. before the log starts) is (0, 0, 0), the mean with valid = 0."""
-        if not can:
-            return torch.zeros(self.n_can_inputs), False
-        m, s = self.can_stats["mean"], self.can_stats["std"]
-        vals = [0.0 if can.get(k) is None else (float(can[k]) - m[k]) / s[k] for k in CAN_FIELDS]
-        if self.history_steps:
-            h = can["history"]
-            for i in range(self.history_steps):
-                ok = all(h[k][i] is not None for k in HISTORY_FIELDS)
-                vals += [(float(h[k][i]) - m[k]) / s[k] if ok else 0.0 for k in HISTORY_FIELDS] + [float(ok)]
-        return torch.tensor(vals, dtype=torch.float32), True
+        """Normalized CAN vector and whether CAN was present (see can_vector)."""
+        return can_vector(can, self.can_stats, self.history_steps)
 
     def _images(self, r: dict) -> tuple[list[str], list[Image.Image]]:
         paths = r["images"]
@@ -279,15 +303,7 @@ class DriveLMDataset(Dataset):
         return [p.split("/")[0] for p in paths], out
 
     def prompt_content(self, r: dict, cams: list[str]) -> list[dict]:
-        content = []
-        for cam in cams:
-            content += [{"type": "text", "text": f"{cam}: "}, {"type": "image"}, {"type": "text", "text": "\n"}]
-        if self.exp.can_mode == "tensor":
-            content.append({"type": "text", "text": "Vehicle state: " + CAN_TOKEN * self.n_can_tokens + "\n"})
-        elif self.exp.can_mode == "text":
-            content.append({"type": "text", "text": can_sentence(self._can_for(r), history=self.exp.can_history) + "\n"})
-        content.append({"type": "text", "text": r["texts"][0]["user"]})
-        return content
+        return prompt_content(r["texts"][0]["user"], cams, self.exp, self.n_can_tokens, self._can_for(r))
 
     def prompt_text(self, r: dict, cams: list[str]) -> str:
         msgs = [{"role": "user", "content": self.prompt_content(r, cams)}]

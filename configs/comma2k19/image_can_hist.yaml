@@ -1,0 +1,13 @@
+# comma2k19 with CAN history: image_can plus the last 3 s of speed and acceleration (22 CAN inputs).
+# Against image_can, this asks whether the past 3 s help predict the next 3 s ("next" questions).
+# Everything else as configs/comma2k19/image_can.yaml.
+experiment: image_can_hist
+data: storage/comma2k19
+image_size: 512x384
+epochs: 1
+questions_per_keyframe: 0
+batch_size: 8
+grad_accum: 1
+eval_every: 1000
+save_every: 500
+output_dir: storage/runs/comma2k19_image_can_hist_1ep

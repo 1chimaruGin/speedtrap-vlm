@@ -8,6 +8,8 @@
 from .can_encoder import CanEncoder, CanInjector
 from .llm import LanguageModel
 from .vision_encoder import VisionEncoder
-from .vlm import SpeedtrapVLM
+from .vlm import EXPORT_FILE, SpeedtrapVLM, pack_export, unpack_export
 
-__all__ = ["CanEncoder", "CanInjector", "LanguageModel", "SpeedtrapVLM", "VisionEncoder"]
+__all__ = ["CanEncoder", "CanInjector", "EXPORT_FILE", "LanguageModel", "SpeedtrapVLM", "VisionEncoder",
+           "pack_export", "unpack_export"]
+

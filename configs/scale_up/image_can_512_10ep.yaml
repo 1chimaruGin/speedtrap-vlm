@@ -1,0 +1,7 @@
+# Headline model: image_can at 512x288, 10 epochs (about 8 h on an RTX 5070 Ti).
+experiment: image_can
+image_size: 512x288
+epochs: 10
+eval_every: 449
+save_every: 225
+output_dir: storage/runs/image_can_512_10ep

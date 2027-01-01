@@ -1,0 +1,6 @@
+# Input ablation: 6 cameras + CAN written into the prompt as a sentence. 384x224 images, 5 epochs.
+experiment: can_text
+epochs: 5
+eval_every: 449     # validation every half epoch (898 steps per epoch)
+save_every: 225
+output_dir: storage/runs/can_text_5ep

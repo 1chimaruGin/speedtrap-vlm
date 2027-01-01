@@ -1,0 +1,195 @@
+# The whole project as one pipeline: data -> image cache -> training -> evaluation -> figures.
+#
+#   dvc dag                      # draw the pipeline
+#   dvc status                   # which stages are out of date (hashes the inputs; first run is slow)
+#   dvc repro eval_behavior@image_can_512_10ep   # rebuild one result and whatever it needs
+#   dvc metrics show             # every eval score, one row per run
+#   dvc params diff              # which config values changed since the last recorded run
+#
+# Every stage only records hashes (cache: false): the data is CC BY-NC-SA and stays out of any DVC
+# remote, and run folders are too big to copy. Outputs that training resumes from are persist: true,
+# so DVC never deletes them before a stage runs. The raw DriveLM / nuScenes download
+# (scripts/prepare_data.py) is an input; of it, only the files build_dataset.py reads are hashed,
+# not the 30 GB of camera images.
+#
+# A training stage takes 3-8 hours on one GPU: run them with intent, one at a time
+# (or through scripts/train_queue.py, which can pause), not as a blind `dvc repro`.
+
+vars:
+  # run folder (storage/runs/<key>) -> its config and image size
+  - runs:
+      image_can_5ep: {config: configs/ablation/image_can.yaml, size: 384x224}
+      image_only_5ep: {config: configs/ablation/image_only.yaml, size: 384x224}
+      can_text_5ep: {config: configs/ablation/can_text.yaml, size: 384x224}
+      can_only_5ep: {config: configs/ablation/can_only.yaml, size: 384x224}
+      can_swapped_5ep: {config: configs/ablation/can_swapped.yaml, size: 384x224}
+      image_can_hist_5ep: {config: configs/history/image_can_hist.yaml, size: 384x224}
+      can_only_hist_5ep: {config: configs/history/can_only_hist.yaml, size: 384x224}
+      image_can_512_5ep: {config: configs/scale_up/image_can_512_5ep.yaml, size: 512x288}
+      image_can_512_10ep: {config: configs/scale_up/image_can_512_10ep.yaml, size: 512x288}
+  # runs with DriveLM-style scores (the two history runs were scored on behavior only)
+  - drivelm_runs: [image_can_5ep, image_only_5ep, can_text_5ep, can_only_5ep, can_swapped_5ep,
+                   image_can_512_5ep, image_can_512_10ep]
+  # comma2k19 runs (one front camera at 512x384, no image cache: the frames are already small)
+  - comma2k19_runs:
+      comma2k19_image_can_1ep: configs/comma2k19/image_can.yaml
+      comma2k19_image_can_hist_1ep: configs/comma2k19/image_can_hist.yaml
+      comma2k19_image_only_1ep: configs/comma2k19/image_only.yaml
+
+stages:
+  build_data:
+    cmd: python data/build_dataset.py
+    deps:
+      - data/build_dataset.py
+      - data/can.py
+      - storage/drivelm/QA_dataset_nus/v1_1_train_nus.json
+      - storage/drivelm/nuscenes/v1.0-trainval/sample.json
+      - storage/drivelm/nuscenes/v1.0-trainval/scene.json
+      - storage/drivelm/nuscenes/can_bus
+    outs:
+      - storage/processed/train.jsonl: {cache: false}
+      - storage/processed/val.jsonl: {cache: false}
+      - storage/processed/manifest.json: {cache: false}
+
+  # comma2k19 (raw Chunk_1..10, about 100 GB): questions from CAN/radar and the keyframe images.
+  # The raw folder is not a dependency, since hashing it would read all of it; the code is.
+  build_comma2k19:
+    cmd: python data/build_comma2k19.py --extract --workers 8
+    deps:
+      - data/build_comma2k19.py
+    outs:
+      - storage/comma2k19/train.jsonl: {cache: false}
+      - storage/comma2k19/val.jsonl: {cache: false}
+      - storage/comma2k19/manifest.json: {cache: false}
+      - storage/comma2k19/frames: {cache: false, persist: true}
+
+  cache_images:
+    foreach: [384x224, 512x288]
+    do:
+      cmd: python scripts/cache_images.py --size ${item}
+      deps:
+        - scripts/cache_images.py
+      outs:
+        - storage/cache/${item}: {cache: false, persist: true}
+
+  train:
+    foreach: ${runs}
+    do:
+      cmd: python train.py --config ${item.config} --resume auto
+      params:
+        - ${item.config}:
+      deps:
+        - train.py
+        - data/dataset.py
+        - data/loader.py
+        - data/can.py
+        - models
+        - utils/losses.py
+        - storage/processed/train.jsonl
+        - storage/processed/val.jsonl
+        - storage/cache/${item.size}
+      outs:
+        - storage/runs/${key}/config.json: {cache: false, persist: true}
+        - storage/runs/${key}/log.jsonl: {cache: false, persist: true}
+        - storage/runs/${key}/finished.json: {cache: false, persist: true}
+
+  eval_behavior:
+    foreach: ${runs}
+    do:
+      cmd: python eval.py --run storage/runs/${key} --category behavior
+      deps:
+        - eval.py
+        - inference.py
+        - utils/metrics.py
+        - storage/runs/${key}/finished.json
+      outs:
+        - storage/runs/${key}/eval_behavior.jsonl: {cache: false}
+      metrics:
+        - storage/runs/${key}/eval_behavior.json: {cache: false}
+
+  eval_drivelm:
+    foreach: ${drivelm_runs}
+    do:
+      cmd: python eval.py --run storage/runs/${item} --category drivelm
+      deps:
+        - eval.py
+        - inference.py
+        - utils/metrics.py
+        - utils/drivelm_metrics.py
+        - storage/drivelm/QA_dataset_nus/v1_1_train_nus.json
+        - storage/runs/${item}/finished.json
+      outs:
+        - storage/runs/${item}/eval_drivelm.jsonl: {cache: false}
+      metrics:
+        - storage/runs/${item}/eval_drivelm.json: {cache: false}
+
+  train_comma2k19:
+    foreach: ${comma2k19_runs}
+    do:
+      cmd: python train.py --config ${item} --resume auto
+      params:
+        - ${item}:
+      deps:
+        - train.py
+        - data/dataset.py
+        - data/loader.py
+        - data/can.py
+        - models
+        - utils/losses.py
+        - storage/comma2k19/train.jsonl
+        - storage/comma2k19/val.jsonl
+      outs:
+        - storage/runs/${key}/config.json: {cache: false, persist: true}
+        - storage/runs/${key}/log.jsonl: {cache: false, persist: true}
+        - storage/runs/${key}/finished.json: {cache: false, persist: true}
+
+  eval_comma2k19:
+    foreach: ${comma2k19_runs}
+    do:
+      cmd: python eval.py --run storage/runs/${key} --category comma2k19
+      deps:
+        - eval.py
+        - inference.py
+        - utils/metrics.py
+        - storage/runs/${key}/finished.json
+      outs:
+        - storage/runs/${key}/eval_comma2k19.jsonl: {cache: false}
+      metrics:
+        - storage/runs/${key}/eval_comma2k19.json: {cache: false}
+
+  figures:
+    cmd: python scripts/make_figures.py && python scripts/make_gif.py
+    deps:
+      - scripts/make_figures.py
+      - scripts/make_gif.py
+      - scripts/figure_style.py
+      - assets/demo.json
+      - assets/scene_demo.json
+      - storage/runs/image_can_5ep/eval_behavior.json
+      - storage/runs/image_only_5ep/eval_behavior.json
+      - storage/runs/can_text_5ep/eval_behavior.json
+      - storage/runs/can_only_5ep/eval_behavior.json
+      - storage/runs/can_swapped_5ep/eval_behavior.json
+      - storage/runs/image_can_512_5ep/eval_drivelm.json
+      - storage/runs/image_can_512_10ep/eval_drivelm.json
+      - storage/runs/comma2k19_image_can_1ep/eval_comma2k19.jsonl
+      - storage/runs/comma2k19_image_can_hist_1ep/eval_comma2k19.jsonl
+    outs:  # each figure also has a _dark twin, for GitHub's dark theme
+      - assets/behavior_accuracy.png: {cache: false}
+      - assets/behavior_accuracy_dark.png: {cache: false}
+      - assets/scale_up.png: {cache: false}
+      - assets/scale_up_dark.png: {cache: false}
+      - assets/comma2k19.png: {cache: false}
+      - assets/comma2k19_dark.png: {cache: false}
+      - assets/comma2k19_example.png: {cache: false}
+      - assets/comma2k19_example_dark.png: {cache: false}
+      - assets/teaser.png: {cache: false}
+      - assets/teaser_dark.png: {cache: false}
+      - assets/scene_demo.jpg: {cache: false}
+      - assets/scene_demo_dark.jpg: {cache: false}
+      - assets/demo_1.jpg: {cache: false}
+      - assets/demo_1_dark.jpg: {cache: false}
+      - assets/demo_2.jpg: {cache: false}
+      - assets/demo_2_dark.jpg: {cache: false}
+      - assets/drive.gif: {cache: false}
+      - assets/drive_dark.gif: {cache: false}

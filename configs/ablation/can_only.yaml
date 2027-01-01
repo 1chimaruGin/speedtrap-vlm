@@ -1,0 +1,6 @@
+# Input ablation: CAN encoder only, no images. 384x224 images, 5 epochs.
+experiment: can_only
+epochs: 5
+eval_every: 449     # validation every half epoch (898 steps per epoch)
+save_every: 225
+output_dir: storage/runs/can_only_5ep
