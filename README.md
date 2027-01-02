@@ -8,6 +8,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-3d8bfd?style=flat-square)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3d8bfd?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![Qwen3.5-2B](https://img.shields.io/badge/model-Qwen3.5--2B-3d8bfd?style=flat-square)](https://huggingface.co/Qwen/Qwen3.5-2B)
+[![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20weights-speedtrap--vlm-3d8bfd?style=flat-square)](https://huggingface.co/1chimaruGin/speedtrap-vlm)
 [![W&B](https://img.shields.io/badge/tracked%20with-W%26B-3d8bfd?style=flat-square&logo=weightsandbiases&logoColor=white)](https://forge.coreweave.com/wandb/1chimarugin-lumina/speedtrap-vlm)
 [![DVC](https://img.shields.io/badge/pipeline-DVC-3d8bfd?style=flat-square&logo=dvc&logoColor=white)](dvc.yaml)
 
@@ -33,7 +34,7 @@ A small learned encoder turns the vehicle's **speed, acceleration, yaw rate and 
 
 ## News
 
-- **2027/01** comma2k19 through the same pipeline: 54,714 highway keyframes, questions about *now* and the *next 3 seconds*, two models trained and scored. MLOps: CI, YAML configs, W&B, a DVC pipeline, model export and a Gradio demo.
+- **2027/01** comma2k19 through the same pipeline: 54,714 highway keyframes, questions about *now* and the *next 3 seconds*, three models trained and scored (camera only, camera + CAN, + CAN history). MLOps: CI, YAML configs, W&B, a DVC pipeline, model export and a Gradio demo.
 - **2026/12** Headline model: `image_can` at 512×288 for 10 epochs (match F1 12.1 → 31.7). DriveLM-style scores, a CAN-history ablation, five input ablations and demos.
 
 ## Results
@@ -86,12 +87,13 @@ DriveLM names objects by pixel position, and at 512×288 one image token covers 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/comma2k19_dark.png">
-  <img src="assets/comma2k19.png" width="100%" alt="comma2k19 accuracy on 1,000 keyframes from 18 held-out drives, camera + CAN vs + 3 s CAN history, against always giving the most common answer. Now: steering 99.5 vs 99.4 (baseline 74.3), speed 98.2 vs 99.0 (baseline 45.3), vehicle ahead 92.1 vs 92.8 (baseline 67.3). Next 3 seconds: speed change 87.4 vs 86.9 (baseline 70.5), turn 90.2 vs 90.6 (baseline 73.2), gap to vehicle ahead 56.8 vs 57.8 (baseline 54.5).">
+  <img src="assets/comma2k19.png" width="100%" alt="comma2k19 accuracy on 1,000 keyframes from 18 held-out drives for camera only, camera + CAN and + 3 s CAN history, against always giving the most common answer. Now: steering 85.6, 99.5, 99.4 (baseline 74.3); speed 83.8, 98.2, 99.0 (baseline 45.3); vehicle ahead 93.3, 92.1, 92.8 (baseline 67.3). Next 3 seconds: speed change 81.9, 87.4, 86.9 (baseline 70.5); turn 88.7, 90.2, 90.6 (baseline 73.2); gap to vehicle ahead 53.8, 56.8, 57.8 (baseline 54.5).">
 </picture>
 
-- **The camera finds the car ahead:** 92% right on yes/no (most-common answer: 67%), and its distance within 2 m on average, where always guessing 30 m is 21 m off.
-- **The next 3 seconds beat the baseline** for speed change (87% vs 70%) and turns (90% vs 73%). Whether the gap to the car ahead grows or shrinks is barely above it (57% vs 54%): the weak spot.
-- **3 seconds of CAN history adds nothing**, here as on nuScenes: on the same questions, every difference's 95% range (resampling whole drives) includes zero.
+- **CAN carries the car's own motion.** Against the same model trained on the camera alone, CAN lifts steering from 86% to 99.5%, speed from 84% to 98%, and the next-3-seconds speed change from 82% to 87%: it catches 48 of 75 slow-downs, the camera alone 20.
+- **The camera finds the car ahead, CAN or not:** 92–93% right on yes/no (most-common answer: 67%), its distance within 2.2–2.3 m on average, where always guessing 30 m is 21 m off.
+- **Weak spots:** turns in the next 3 seconds barely move with CAN (89% → 90%), and whether the gap to the car ahead grows or shrinks stays near the most-common answer (54–58% vs 54.5%).
+- **3 seconds of CAN history adds nothing**, here as on nuScenes. The CAN gains above hold up when whole drives are resampled (their 95% ranges exclude zero); every history difference's range includes it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/comma2k19_example_dark.png">
@@ -108,7 +110,7 @@ DriveLM names objects by pixel position, and at 512×288 one image token covers 
 - **No separate test split.** The headline setup (512×288, 10 epochs) was chosen on the same held-out scenes it is scored on: two choices, not a sweep, but slightly optimistic.
 - **Behavior describes the car's own motion,** which the CAN bus measures, so a large gain is expected. The point is how cleanly a VLM learns a new non-text input, and the control that shows it fails with mismatched CAN.
 - **nuScenes speed labels are relative to city traffic and overlap:** "driving fast" has a median of 26 km/h. They seem to describe the next few seconds, which is likely why even the CAN models stop at 83–86% speed accuracy, with every miss one class off.
-- **comma2k19 answers are written by rules** from the signals (thresholds in [DATA.md](docs/DATA.md#5-comma2k19-highway-driving-questions-from-the-signals)), one epoch, one seed. "Now" questions follow directly from the CAN input; the "next" questions and the vehicle ahead are the real test.
+- **comma2k19 answers are written by rules** from the signals (thresholds in [DATA.md](docs/DATA.md#5-comma2k19-highway-driving-questions-from-the-signals)), one epoch, one seed. "Now" questions follow directly from the CAN input, so the 98–99.5% there is expected; the "next" questions and the vehicle ahead are the real test.
 
 </details>
 
@@ -145,11 +147,11 @@ Chosen as a keyframe where the camera + CAN models are right and the camera-only
 
 </details>
 
-**Try it** on any held-out keyframe, or in the browser:
+**Try it.** The trained weights are on the Hugging Face Hub as [`1chimaruGin/speedtrap-vlm`](https://huggingface.co/1chimaruGin/speedtrap-vlm) (43 M parameters, with 3 held-out example scenes); the base model downloads on its own:
 
 ```bash
-python inference.py --run storage/runs/image_can_512_10ep --keyframe 4c2502cbaa1449af895d4f0ede163f29
-python scripts/export_model.py && python app.py     # Gradio demo: 6 cameras + CAN sliders
+python app.py --model 1chimaruGin/speedtrap-vlm      # Gradio demo: 6 cameras + CAN sliders
+python inference.py --run storage/runs/image_can_512_10ep --keyframe 4c2502cbaa1449af895d4f0ede163f29   # your own run
 ```
 
 ## Method
@@ -220,7 +222,7 @@ train.py    Trainer      eval.py    Evaluator      inference.py    Predictor / R
 
 ## License
 
-Code: [MIT](LICENSE). This repository contains no dataset files and no weights. [DriveLM](https://github.com/OpenDriveLab/DriveLM) and [nuScenes](https://www.nuscenes.org/) (including the CAN bus expansion) are **CC BY-NC-SA 4.0**, non-commercial; the nuScenes images in `assets/` are © Motional, used under that license, and adapters trained on them inherit its terms. [comma2k19](https://github.com/commaai/comma2k19) is MIT (comma.ai). [Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) is Apache 2.0.
+Code: [MIT](LICENSE). This repository contains no dataset files; the weights are [on the Hub](https://huggingface.co/1chimaruGin/speedtrap-vlm) under CC BY-NC-SA 4.0. [DriveLM](https://github.com/OpenDriveLab/DriveLM) and [nuScenes](https://www.nuscenes.org/) (including the CAN bus expansion) are **CC BY-NC-SA 4.0**, non-commercial; the nuScenes images in `assets/` are © Motional, used under that license, and adapters trained on them inherit its terms. [comma2k19](https://github.com/commaai/comma2k19) is MIT (comma.ai). [Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) is Apache 2.0.
 
 Built on [DriveLM](https://github.com/OpenDriveLab/DriveLM), [nuScenes](https://www.nuscenes.org/), [comma2k19](https://github.com/commaai/comma2k19), [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-2B), 🤗 [Transformers](https://github.com/huggingface/transformers), [PEFT](https://github.com/huggingface/peft) and [flash-linear-attention](https://github.com/fla-org/flash-linear-attention). If you build on this work, please cite DriveLM and nuScenes as well.
 

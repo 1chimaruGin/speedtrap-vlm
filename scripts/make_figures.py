@@ -9,8 +9,8 @@ assets/<name>_dark.png (the look is in scripts/figure_style.py).
     teaser              README header: front cameras, CAN, camera-only vs camera + CAN answer, headline numbers
     behavior_accuracy   the input ablation: speed / steering / whole-answer accuracy, against the majority guess
     scale_up            image_can at 384x224 / 512x288 / 512x288 for 10 epochs (needs those runs' evals)
-    comma2k19           comma2k19 accuracy per question part, with and without CAN history, against the
-                        most common answer (needs eval.py --category comma2k19 on both runs)
+    comma2k19           comma2k19 accuracy per question part: camera only, camera + CAN, + CAN history, against
+                        the most common answer (needs eval.py --category comma2k19 on the runs)
     comma2k19_example   one comma2k19 keyframe and the model's four answers
     scene_demo (.jpg)   perception / prediction / planning answers on one keyframe (assets/scene_demo.json)
     demo_<n> (.jpg)     six cameras + CAN + every experiment's answer for one keyframe (assets/demo.json)
@@ -177,11 +177,13 @@ def comma2k19_parts(rows: list[dict]) -> dict[str, tuple[list, list]]:
             "speed change": split(act, 0), "turn": split(act, 1), "gap to vehicle ahead": split(gap)}
 
 
-COMMA_RUNS = [("comma2k19_image_can_1ep", "camera + CAN"), ("comma2k19_image_can_hist_1ep", "+ 3 s CAN history")]
+COMMA_RUNS = [("comma2k19_image_only_1ep", "camera only"), ("comma2k19_image_can_1ep", "camera + CAN"),
+              ("comma2k19_image_can_hist_1ep", "+ 3 s CAN history")]
+COMMA_EXAMPLE_RUN = "comma2k19_image_can_1ep"  # the headline model, for comma2k19_example
 
 
 def comma2k19(runs: Path, out: Path, t: Theme):
-    """comma2k19: accuracy per answer part, both runs, against always giving the most common answer."""
+    """comma2k19: accuracy per answer part for each run, against always giving the most common answer."""
     runs_ok = [(r, label) for r, label in COMMA_RUNS if (runs / r / "eval_comma2k19.jsonl").exists()]
     if not runs_ok:
         return
@@ -190,10 +192,13 @@ def comma2k19(runs: Path, out: Path, t: Theme):
     n_kf = len({row["keyframe"] for row in read_jsonl(runs / runs_ok[0][0] / "eval_comma2k19.jsonl")})
     groups = [("NOW", ["steering", "speed", "vehicle ahead?"]),
               ("NEXT 3 SECONDS", ["speed change", "turn", "gap to vehicle ahead"])]
-    colors = [t.blue, t.orange]
+    color = {"camera only": t.gray, "camera + CAN": t.blue, "+ 3 s CAN history": t.orange}
 
-    fig = plt.figure(figsize=(12, 5.2))
-    heading(fig, t, "comma2k19: well above the most common answer; history adds nothing",
+    step = 0.32 if len(runs_ok) < 3 else 0.27  # bar spacing inside a row
+    fig = plt.figure(figsize=(12, 5.2 if len(runs_ok) < 3 else 5.8))
+    title = ("comma2k19: CAN carries the car's motion, the camera sees the car ahead" if len(runs_ok) > 2
+             else "comma2k19: well above the most common answer; history adds nothing")
+    heading(fig, t, title,
             f"{n_kf:,} keyframes from 18 held-out highway drives · 1 front camera · questions written from the "
             "car's own signals and radar", x=0.012, y=0.985)
     ax = fig.add_axes([0.2, 0.06, 0.72, 0.69])
@@ -218,17 +223,18 @@ def comma2k19(runs: Path, out: Path, t: Theme):
     for yc, name in rows:
         refs, _ = first[name]
         base = majority(refs) * 100
-        for j, (r, _) in enumerate(runs_ok):
+        for j, (r, label) in enumerate(runs_ok):
             ref, pred = parts[r][name]
             acc = sum(a == b for a, b in zip(ref, pred)) / len(ref) * 100
-            yy = yc + (j - (len(runs_ok) - 1) / 2) * 0.32
-            hbar(ax, yy, acc, 11, colors[j])
-            ax.text(acc + 0.8, yy, f"{acc:.1f}", va="center", fontsize=8.5, color=t.ink)
+            yy = yc + (j - (len(runs_ok) - 1) / 2) * step
+            hbar(ax, yy, acc, 10 if len(runs_ok) > 2 else 11, color[label])
+            lx = base if acc <= base < acc + 1.5 else acc  # don't write over the baseline tick
+            ax.text(lx + 0.8, yy, f"{acc:.1f}", va="center", fontsize=8.5, color=t.ink)
         ref_line(ax, t, base, yc - 0.4, yc + 0.4)
     # legend, one row under the subtitle
     lx, ly = 0.012, 0.83
-    for (_, label), color in zip(runs_ok, colors):
-        fig.patches.append(plt.Rectangle((lx, ly - 0.012), 0.018, 0.024, transform=fig.transFigure, fc=color,
+    for _, label in runs_ok:
+        fig.patches.append(plt.Rectangle((lx, ly - 0.012), 0.018, 0.024, transform=fig.transFigure, fc=color[label],
                                          ec="none"))
         fig.text(lx + 0.024, ly, label, fontsize=9, color=t.ink2, va="center")
         lx += 0.04 + len(label) * 0.0068
@@ -242,7 +248,7 @@ def comma2k19(runs: Path, out: Path, t: Theme):
 def comma2k19_example(runs: Path, data: Path, out: Path, t: Theme):
     """One comma2k19 keyframe and the model's answers. Picked without looking at any answer: the first
     scored keyframe where the car slows down behind a vehicle (it has all four question kinds)."""
-    run = runs / COMMA_RUNS[0][0]
+    run = runs / COMMA_EXAMPLE_RUN
     if not (run / "eval_comma2k19.jsonl").exists():
         return
     rows = read_jsonl(run / "eval_comma2k19.jsonl")

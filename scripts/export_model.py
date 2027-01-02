@@ -11,6 +11,7 @@ The folder holds:
     model.safetensors    the trained weights only (LoRA, vision projector, CAN encoder; ~170 MB in float32).
                          The frozen Qwen3.5-2B weights come from the base model's own repo.
     README.md            the model card, with the run's evaluation scores
+    assets/              the two README figures the card shows (teaser, CAN ablation)
     examples/            a few held-out keyframes (6 camera images at the model's size, CAN, questions)
                          for the Gradio demo (app.py); --no-examples leaves them out
 
@@ -37,6 +38,8 @@ from models import EXPORT_FILE, pack_export  # noqa: E402
 REPO_URL = "https://github.com/1chimaruGin/speedtrap-vlm"
 DEFAULT_RUN = ROOT / "storage/runs/image_can_512_10ep"
 DEMO_FILES = [ROOT / "assets/demo.json", ROOT / "assets/scene_demo.json"]
+WANDB_URL = "https://forge.coreweave.com/wandb/1chimarugin-lumina/speedtrap-vlm"
+CARD_FIGURES = [ROOT / "assets/teaser.png", ROOT / "assets/behavior_accuracy.png"]  # shown on the model card
 
 
 def export_weights(checkpoint: Path, out: Path) -> int:
@@ -102,8 +105,13 @@ def num(x, digits=3) -> str:
     return "–" if x is None else f"{x:.{digits}f}"
 
 
-def model_card(config: dict, run_dir: Path, n_params: int, n_examples: int) -> str:
-    """README.md for the Hub, with the scores from the run's eval_*.json."""
+def model_card(config: dict, run_dir: Path, n_params: int, n_examples: int, repo_id: str | None = None,
+               figures: bool = False) -> str:
+    """README.md for the Hub, with the scores from the run's eval_*.json.
+
+    repo_id fills in the code snippets (a placeholder without it); figures=True shows the README figures that
+    export_figures() copied next to the card.
+    """
     def load(name):
         p = run_dir / name
         return json.loads(p.read_text()) if p.exists() else {}
@@ -112,44 +120,79 @@ def model_card(config: dict, run_dir: Path, n_params: int, n_examples: int) -> s
     lang, plan = dl.get("language", {}), dl.get("planning_language", {})
     src = config["source"]
     w, h = config["image_size"].split("x")
-    cams = ", ".join(c.removeprefix("CAM_").lower().replace("_", " ") for c in config["cameras"]) or "none"
-    can_line = (f"a learned encoder turns the CAN values into {config['can_tokens']} tokens"
-                if config["can_inputs"] else "no CAN input")
+    n_cams = len(config["cameras"])
+    can_line = (f"4 CAN values → {config['can_tokens']} tokens" if config["can_inputs"] else "no CAN input")
+    repo = repo_id or "<this repo id>"
     tags = ["autonomous-driving", "vision-language-model", "driving-qa", "drivelm", "nuscenes", "can-bus", "lora"]
     front = "\n".join(["---", "license: cc-by-nc-sa-4.0", f"base_model: {config['base_model']}",
                        "pipeline_tag: image-text-to-text", "language:", "- en", "datasets:", "- OpenDriveLab/DriveLM",
                        "tags:", *[f"- {t}" for t in tags], "---"])
+    badges = " ".join([
+        f"[![GitHub](https://img.shields.io/badge/code-GitHub-3d8bfd?style=flat-square&logo=github)]({REPO_URL})",
+        f"[![W&B](https://img.shields.io/badge/runs-W%26B-3d8bfd?style=flat-square&logo=weightsandbiases"
+        f"&logoColor=white)]({WANDB_URL})",
+        "[![License](https://img.shields.io/badge/weights-CC%20BY--NC--SA%204.0-3d8bfd?style=flat-square)]"
+        "(https://creativecommons.org/licenses/by-nc-sa/4.0/)",
+        f"[![Base](https://img.shields.io/badge/base-{config['base_model'].split('/')[-1].replace('-', '--')}"
+        f"-3d8bfd?style=flat-square)](https://huggingface.co/{config['base_model']})",
+    ])
+    teaser = ('\n<img src="assets/teaser.png" width="100%" alt="A held-out nuScenes scene at 26 km/h: the '
+              'camera-only model says driving slowly (wrong), the camera + CAN model says driving fast (right).">\n'
+              if figures else "")
+    ablation = ('\n<img src="assets/behavior_accuracy.png" width="100%" alt="Behavior accuracy on 388 held-out '
+                'keyframes for five input ablations: speed class 83-86% with the real CAN, 55% without it.">\n'
+                if figures else "")
+    examples = (f" The [`examples/`](examples) folder holds {n_examples} held-out keyframes to try."
+                if n_examples else "")
     return f"""{front}
+
+<div align="center">
 
 # speedtrap-vlm
 
-[{config['base_model']}](https://huggingface.co/{config['base_model']}) fine-tuned to answer driving questions about
-[DriveLM-nuScenes](https://github.com/OpenDriveLab/DriveLM) scenes from **six cameras and the vehicle's own CAN bus**
-(speed, acceleration, yaw rate, steering angle). Code, ablations and training details: **[GitHub]({REPO_URL})**.
+**A 2B vision-language model that reads the car's own CAN bus.**
+
+{badges}
+{teaser}
+</div>
+
+[{config['base_model']}](https://huggingface.co/{config['base_model']}) fine-tuned on
+[DriveLM-nuScenes](https://github.com/OpenDriveLab/DriveLM) to answer driving questions from **{n_cams} cameras and
+the vehicle's CAN bus**: speed, acceleration, yaw rate and steering angle, which a small learned encoder turns into
+{config['can_tokens']} tokens next to the images. Code, ablations and training logs are on
+**[GitHub]({REPO_URL})**.
 
 | | |
 | --- | --- |
-| Input | {len(config['cameras'])} camera images at {w}×{h} ({cams}); {can_line}; a question |
-| Output | a free-text answer (perception, prediction, planning, behavior) |
-| Trained weights | {n_params / 1e6:.0f}M parameters: LoRA r={config['lora_r']} on the language model, the vision projector, the CAN encoder |
-| Training | experiment `{config['experiment']}`, {src['epochs']:g} epochs, run `{src['run']}`, checkpoint `{src['checkpoint']}` |
+| **Input** | {n_cams} camera images at {w}×{h} · {can_line} · a question |
+| **Output** | a free-text answer: perception, prediction, planning or the car's own behavior |
+| **Weights here** | {n_params / 1e6:.0f}M trained parameters: LoRA r={config['lora_r']}, the vision projector, the CAN encoder |
+| **Training** | `{config['experiment']}`, {src['epochs']:g} epochs on one 16 GB GPU · checkpoint `{src['checkpoint']}` |
 
+## Why the CAN bus
+
+From single camera frames, the model gets the car's speed class right about half the time. Adding the real CAN
+signal lifts that to 83–86%, while CAN taken from a *different* scene does nothing, so the gain is the signal
+itself, not the extra parameters. (Controlled ablation: five models, same data, schedule and seed, 384×224,
+5 epochs.)
+{ablation}
 ## Results
 
-On the 388 keyframes of 68 held-out nuScenes scenes, with DriveLM's own question selection (2,807 questions).
+This model, on the 388 keyframes of 68 held-out nuScenes scenes with DriveLM's own question selection
+(2,807 questions):
 
-| DriveLM accuracy | Match F1 (object positions) | Perception BLEU-4 · ROUGE-L · CIDEr | Planning BLEU-4 · CIDEr | Behavior exact match | Speed class | Steering class |
+| DriveLM accuracy | Match F1 | Perception BLEU-4 · ROUGE-L · CIDEr | Planning BLEU-4 · CIDEr | Behavior exact | Speed | Steering |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| {pct(dl.get('accuracy'))} | {num(dl.get('match_f1'), 1)} | {num(lang.get('BLEU-4'))} · {num(lang.get('ROUGE-L'))} · {num(lang.get('CIDEr'))} | {num(plan.get('BLEU-4'))} · {num(plan.get('CIDEr'), 2)} | {pct(beh.get('exact_match'))} | {pct(beh.get('speed_accuracy'))} | {pct(beh.get('steering_accuracy'))} |
+| **{pct(dl.get('accuracy'))}** | **{num(dl.get('match_f1'), 1)}** | {num(lang.get('BLEU-4'))} · {num(lang.get('ROUGE-L'))} · {num(lang.get('CIDEr'))} | {num(plan.get('BLEU-4'))} · {num(plan.get('CIDEr'), 2)} | {pct(beh.get('exact_match'))} | {pct(beh.get('speed_accuracy'))} | {pct(beh.get('steering_accuracy'))} |
 
-Scores follow DriveLM's challenge rules with three differences (exact match on free text, a regex tokenizer, no GPT
-score), so they compare between runs of this project, not with the DriveLM leaderboard.
-[How it is scored]({REPO_URL}/blob/main/docs/EVALUATION.md).
+Match F1 scores object positions in the answers. The scores follow DriveLM's challenge rules with three differences
+(exact match on free text, a regex tokenizer, no GPT score), so they compare runs of this project, not entries on
+the DriveLM leaderboard. [How it is scored]({REPO_URL}/blob/main/docs/EVALUATION.md).
 
-## Use
+## Quick start
 
-The weights here are only what training changed; the frozen base model loads from its own repo. You need the
-project's code and a CUDA GPU (about 6 GB in bfloat16):
+This repo holds only what training changed; the frozen base model loads from its own repo. You need the project's
+code and a CUDA GPU with about 6 GB free (bfloat16):
 
 ```bash
 git clone {REPO_URL} && cd speedtrap-vlm
@@ -160,7 +203,7 @@ pip install -r requirements-train.txt
 from PIL import Image
 from inference import Predictor, Sample
 
-predictor = Predictor.from_pretrained("<this repo id>")
+predictor = Predictor.from_pretrained("{repo}")
 sample = Sample(
     "Predict the behavior of the ego vehicle.",
     images={{cam: Image.open(f"{{cam}}.jpg") for cam in predictor.cameras}},
@@ -169,29 +212,47 @@ sample = Sample(
 print(predictor.answer([sample])[0])
 ```
 
-Or run the Gradio demo: `python app.py --model <this repo id>`.{' The `examples/` folder holds ' + str(n_examples) + ' held-out keyframes to try.' if n_examples else ''}
+Or open the Gradio demo: `python app.py --model {repo}`.{examples}
 
 ## Limitations
 
-- **City driving only.** nuScenes is slow urban traffic in Boston and Singapore (mean speed 17 km/h). The speed
-  classes ("driving fast" has a median of 26 km/h) do not transfer to highways.
-- **Behavior is the vehicle's own motion,** which the CAN bus measures directly, so the gain from CAN there is
-  expected. Perception and planning answers depend on the cameras.
+- **City driving only.** nuScenes is slow urban traffic in Boston and Singapore (mean 17 km/h). The speed classes
+  ("driving fast" has a median of 26 km/h) do not transfer to highways.
+- **Behavior is the car's own motion,** which the CAN bus measures directly, so the gain from CAN there is expected.
+  Perception and planning answers depend on the cameras.
 - **One seed, no separate test split.** Differences of a point or two between runs are noise.
 - **A research model.** It is not validated for, and must not be used in, any vehicle or safety decision.
 
 ## License
 
 The weights are trained on DriveLM and nuScenes, both CC BY-NC-SA 4.0, so they are released under the same
-non-commercial terms. The base model, [{config['base_model']}](https://huggingface.co/{config['base_model']}),
-is Apache 2.0. The example images are from nuScenes (© Motional), CC BY-NC-SA 4.0. The code is MIT.
+non-commercial terms. The base model, [{config['base_model']}](https://huggingface.co/{config['base_model']}), is
+Apache 2.0. The example images are from nuScenes (© Motional), CC BY-NC-SA 4.0. The code is MIT.
 
-## Acknowledgements
+## Citation
 
-[DriveLM](https://github.com/OpenDriveLab/DriveLM) (OpenDriveLab), [nuScenes](https://www.nuscenes.org/) (Motional),
-[Qwen3.5](https://huggingface.co/{config['base_model']}) (Qwen team), 🤗 Transformers and PEFT. If you use this
-model, please cite DriveLM and nuScenes.
+```bibtex
+@misc{{speedtrapvlm2026,
+  title        = {{speedtrap-vlm: Teaching a Vision-Language Model to Read the Car's CAN Bus}},
+  author       = {{Kyi Thar Hein}},
+  year         = {{2026}},
+  howpublished = {{\\url{{{REPO_URL}}}}}
+}}
+```
+
+Please also cite [DriveLM](https://github.com/OpenDriveLab/DriveLM) and [nuScenes](https://www.nuscenes.org/).
+Built with [Qwen3.5](https://huggingface.co/{config['base_model']}), 🤗 Transformers and PEFT.
 """
+
+
+def export_figures(out: Path) -> bool:
+    """Copy the README figures the model card shows (light versions) to out/assets/; False if any is missing."""
+    if not all(f.exists() for f in CARD_FIGURES):
+        return False
+    (out / "assets").mkdir(exist_ok=True)
+    for f in CARD_FIGURES:
+        shutil.copyfile(f, out / "assets" / f.name)
+    return True
 
 
 def push(out: Path, repo_id: str, private: bool) -> str:
@@ -229,7 +290,9 @@ def main():
         size = tuple(int(x) for x in config["image_size"].split("x"))
         examples = export_examples(demo_examples(DEMO_FILES), dirs, size, args.out)
     (args.out / "config.json").write_text(json.dumps(config, indent=1))
-    (args.out / "README.md").write_text(model_card(config, args.run, n_params, len(examples)))
+    figures = export_figures(args.out)
+    card = model_card(config, args.run, n_params, len(examples), repo_id=args.push, figures=figures)
+    (args.out / "README.md").write_text(card)
 
     size_mb = sum(p.stat().st_size for p in args.out.rglob("*") if p.is_file()) / 1e6
     print(f"exported {args.run.name}/{checkpoint.name} -> {args.out} "

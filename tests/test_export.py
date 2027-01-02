@@ -104,3 +104,13 @@ def test_model_card_has_front_matter_and_scores(run, export_model):
     for score in ("89.0%", "31.7", "0.237", "74.0%", "82.0%", "91.0%"):
         assert score in card
     assert "3 held-out keyframes" in card and EXPORT_FILE not in card.split("---")[1]
+    assert "<this repo id>" in card and "assets/teaser.png" not in card
+
+
+def test_model_card_fills_in_the_repo_id_and_figures(run, export_model):
+    card = export_model.model_card(model_config(run[0]), run[0], n_params=43_000_000, n_examples=0,
+                                   repo_id="someone/speedtrap-vlm", figures=True)
+    assert 'Predictor.from_pretrained("someone/speedtrap-vlm")' in card and "<this repo id>" not in card
+    assert 'src="assets/teaser.png"' in card and 'src="assets/behavior_accuracy.png"' in card
+    assert r"\url{https://github.com/1chimaruGin/speedtrap-vlm}" in card
+    assert "examples/" not in card

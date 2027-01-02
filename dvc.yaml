@@ -174,6 +174,7 @@ stages:
       - storage/runs/image_can_512_10ep/eval_drivelm.json
       - storage/runs/comma2k19_image_can_1ep/eval_comma2k19.jsonl
       - storage/runs/comma2k19_image_can_hist_1ep/eval_comma2k19.jsonl
+      - storage/runs/comma2k19_image_only_1ep/eval_comma2k19.jsonl
     outs:  # each figure also has a _dark twin, for GitHub's dark theme
       - assets/behavior_accuracy.png: {cache: false}
       - assets/behavior_accuracy_dark.png: {cache: false}

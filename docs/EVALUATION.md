@@ -45,7 +45,7 @@ python scripts/make_figures.py       # every other figure, incl. scale-up and co
 python scripts/export_model.py                                  # headline run -> storage/export/speedtrap-vlm (CPU, seconds)
 python scripts/export_model.py --push <user>/speedtrap-vlm      # the same, then upload it as a model repo
 python app.py                                                   # Gradio demo on the export (GPU on the first question)
-python app.py --model <user>/speedtrap-vlm                      # or straight from the Hub
+python app.py --model 1chimaruGin/speedtrap-vlm                 # or straight from the Hub
 ```
 
 The export holds only what training changed: one `model.safetensors` (LoRA, vision projector and CAN encoder: 43M parameters, 172 MB in float32), a `config.json` with what inference needs (base model, experiment, image size, cameras, CAN normalization), a model card with the run's scores, and the three README demo keyframes as examples (`--no-examples` leaves them out). The frozen Qwen3.5-2B weights load from the base model's own repo. Exporting only copies tensors, so it never loads the 2B model.

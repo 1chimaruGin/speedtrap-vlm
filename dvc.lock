@@ -1,0 +1,1574 @@
+schema: '2.0'
+stages:
+  build_data:
+    cmd: python data/build_dataset.py
+    deps:
+    - path: data/build_dataset.py
+      hash: md5
+      md5: c875f6ed7acb46727407dbcb9f5b64b8
+      size: 14730
+    - path: data/can.py
+      hash: md5
+      md5: 66b565ace5287664eaeff997aa329b4b
+      size: 2696
+    - path: storage/drivelm/QA_dataset_nus/v1_1_train_nus.json
+      hash: md5
+      md5: 88e4f051c6b5813bf37fb4bd2771c931
+      size: 192961829
+      isexec: true
+    - path: storage/drivelm/nuscenes/can_bus
+      hash: md5
+      md5: 9292a718f9fa8143884763cf099d9661.dir
+      size: 4634070525
+      nfiles: 7832
+    - path: storage/drivelm/nuscenes/v1.0-trainval/sample.json
+      hash: md5
+      md5: 61b5b73a3da66da2491f91a7eac9bef3
+      size: 7424233
+      isexec: true
+    - path: storage/drivelm/nuscenes/v1.0-trainval/scene.json
+      hash: md5
+      md5: 901089f72be94ef2a008eab9e390e7b2
+      size: 285132
+      isexec: true
+    outs:
+    - path: storage/processed/manifest.json
+      hash: md5
+      md5: 894872b0b39499eb75a85c2f2ccba139
+      size: 2933
+    - path: storage/processed/train.jsonl
+      hash: md5
+      md5: 1309fa8285fab16d3e5766c787649014
+      size: 378890080
+    - path: storage/processed/val.jsonl
+      hash: md5
+      md5: f4674081e62f39f73c6440be1441ca00
+      size: 39957953
+  build_comma2k19:
+    cmd: python data/build_comma2k19.py --extract --workers 8
+    deps:
+    - path: data/build_comma2k19.py
+      hash: md5
+      md5: 9454e76ce6134fe3f88b3f6f6b5e7efa
+      size: 20068
+    outs:
+    - path: storage/comma2k19/frames
+      hash: md5
+      md5: 25601a9e83d6f801031b3677c811d8fa.dir
+      size: 1180255606
+      nfiles: 54714
+    - path: storage/comma2k19/manifest.json
+      hash: md5
+      md5: 1fde9fab6298d017bb3f3c789a1e48e1
+      size: 1731
+    - path: storage/comma2k19/train.jsonl
+      hash: md5
+      md5: 66874a450a174fc85791006fb36d73c7
+      size: 124923632
+    - path: storage/comma2k19/val.jsonl
+      hash: md5
+      md5: 7be02403a489c4d2943844df2c8cb4c8
+      size: 17789107
+  cache_images@384x224:
+    cmd: python scripts/cache_images.py --size 384x224
+    deps:
+    - path: scripts/cache_images.py
+      hash: md5
+      md5: e21e2244c35ef634e510433e45ce2a86
+      size: 2136
+    outs:
+    - path: storage/cache/384x224
+      hash: md5
+      md5: 438696590cbcf361b7ebe0c431504893.dir
+      size: 943760431
+      nfiles: 29226
+  cache_images@512x288:
+    cmd: python scripts/cache_images.py --size 512x288
+    deps:
+    - path: scripts/cache_images.py
+      hash: md5
+      md5: e21e2244c35ef634e510433e45ce2a86
+      size: 2136
+    outs:
+    - path: storage/cache/512x288
+      hash: md5
+      md5: cf690a20eb1b565e1ac37fffa3ee0a4a.dir
+      size: 1525270362
+      nfiles: 29226
+  train@image_can_5ep:
+    cmd: python train.py --config configs/ablation/image_can.yaml --resume auto
+    deps:
+    - path: data/can.py
+      hash: md5
+      md5: 66b565ace5287664eaeff997aa329b4b
+      size: 2696
+    - path: data/dataset.py
+      hash: md5
+      md5: c7ded8e4409cfca54fcea727b5a9130c
+      size: 21389
+    - path: data/loader.py
+      hash: md5
+      md5: c261425f874e91716a0d61bcf8001528
+      size: 3544
+    - path: models
+      hash: md5
+      md5: 6d62159d667e300b1b2bab20a2f7d228.dir
+      size: 51607
+      nfiles: 10
+    - path: storage/cache/384x224
+      hash: md5
+      md5: 438696590cbcf361b7ebe0c431504893.dir
+      size: 943760431
+      nfiles: 29226
+    - path: storage/processed/train.jsonl
+      hash: md5
+      md5: 1309fa8285fab16d3e5766c787649014
+      size: 378890080
+    - path: storage/processed/val.jsonl
+      hash: md5
+      md5: f4674081e62f39f73c6440be1441ca00
+      size: 39957953
+    - path: train.py
+      hash: md5
+      md5: 760bedfe1eb84a9be640bdf12d063c64
+      size: 26554
+    - path: utils/losses.py
+      hash: md5
+      md5: 477daac3f672e105d9fec30bfdb99e2f
+      size: 2331
+    params:
+      configs/ablation/image_can.yaml:
+        epochs: 5
+        eval_every: 449
+        experiment: image_can
+        output_dir: storage/runs/image_can_5ep
+        save_every: 225
+    outs:
+    - path: storage/runs/image_can_5ep/config.json
+      hash: md5
+      md5: c7950100cd9c9f82345ccc8224a5d324
+      size: 2538
+    - path: storage/runs/image_can_5ep/finished.json
+      hash: md5
+      md5: 43474dfaf8263a14ba9d8622e58853c2
+      size: 36
+    - path: storage/runs/image_can_5ep/log.jsonl
+      hash: md5
+      md5: bc443924ad61f1ecaf943ffdd8101571
+      size: 117651
+  train@image_only_5ep:
+    cmd: python train.py --config configs/ablation/image_only.yaml --resume auto
+    deps:
+    - path: data/can.py
+      hash: md5
+      md5: 66b565ace5287664eaeff997aa329b4b
+      size: 2696
+    - path: data/dataset.py
+      hash: md5
+      md5: c7ded8e4409cfca54fcea727b5a9130c
+      size: 21389
+    - path: data/loader.py
+      hash: md5
+      md5: c261425f874e91716a0d61bcf8001528
+      size: 3544
+    - path: models
+      hash: md5
+      md5: 6d62159d667e300b1b2bab20a2f7d228.dir
+      size: 51607
+      nfiles: 10
+    - path: storage/cache/384x224
+      hash: md5
+      md5: 438696590cbcf361b7ebe0c431504893.dir
+      size: 943760431
+      nfiles: 29226
+    - path: storage/processed/train.jsonl
+      hash: md5
+      md5: 1309fa8285fab16d3e5766c787649014
+      size: 378890080
+    - path: storage/processed/val.jsonl
+      hash: md5
+      md5: f4674081e62f39f73c6440be1441ca00
+      size: 39957953
+    - path: train.py
+      hash: md5
+      md5: 760bedfe1eb84a9be640bdf12d063c64
+      size: 26554
+    - path: utils/losses.py
+      hash: md5
+      md5: 477daac3f672e105d9fec30bfdb99e2f
+      size: 2331
+    params:
+      configs/ablation/image_only.yaml:
+        epochs: 5
+        eval_every: 449
+        experiment: image_only
+        output_dir: storage/runs/image_only_5ep
+        save_every: 225
+    outs:
+    - path: storage/runs/image_only_5ep/config.json
+      hash: md5
+      md5: 63c146db2456440940bf3ac2464a6067
+      size: 2514
+    - path: storage/runs/image_only_5ep/finished.json
+      hash: md5
+      md5: 204d837b379ae195ab7175b41fdb0c2b
+      size: 36
+    - path: storage/runs/image_only_5ep/log.jsonl
+      hash: md5
+      md5: e48b7cfbda5cdde32dc09acdfca0e6be
+      size: 117812
+  train@can_text_5ep:
+    cmd: python train.py --config configs/ablation/can_text.yaml --resume auto
+    deps:
+    - path: data/can.py
+      hash: md5
+      md5: 66b565ace5287664eaeff997aa329b4b
+      size: 2696
+    - path: data/dataset.py
+      hash: md5
+      md5: c7ded8e4409cfca54fcea727b5a9130c
+      size: 21389
+    - path: data/loader.py
+      hash: md5
+      md5: c261425f874e91716a0d61bcf8001528
+      size: 3544
+    - path: models
+      hash: md5
+      md5: 6d62159d667e300b1b2bab20a2f7d228.dir
+      size: 51607
+      nfiles: 10
+    - path: storage/cache/384x224
+      hash: md5
+      md5: 438696590cbcf361b7ebe0c431504893.dir
+      size: 943760431
+      nfiles: 29226
+    - path: storage/processed/train.jsonl
+      hash: md5
+      md5: 1309fa8285fab16d3e5766c787649014
+      size: 378890080
+    - path: storage/processed/val.jsonl
+      hash: md5
+      md5: f4674081e62f39f73c6440be1441ca00
+      size: 39957953
+    - path: train.py
+      hash: md5
+      md5: 760bedfe1eb84a9be640bdf12d063c64
+      size: 26554
+    - path: utils/losses.py
+      hash: md5
+      md5: 477daac3f672e105d9fec30bfdb99e2f
+      size: 2331
+    params:
+      configs/ablation/can_text.yaml:
+        epochs: 5
+        eval_every: 449
+        experiment: can_text
+        output_dir: storage/runs/can_text_5ep
+        save_every: 225
+    outs:
+    - path: storage/runs/can_text_5ep/config.json
+      hash: md5
+      md5: 6ceaca3b543fda43c35911e7f9be1108
+      size: 2510
+    - path: storage/runs/can_text_5ep/finished.json
+      hash: md5
+      md5: 7eae23347f5d5401dfc9921163c3ad67
+      size: 36
+    - path: storage/runs/can_text_5ep/log.jsonl
+      hash: md5
+      md5: e3c90e58135ab0967079b3947039665e
+      size: 117634
+  train@can_only_5ep:
+    cmd: python train.py --config configs/ablation/can_only.yaml --resume auto
+    deps:
+    - path: data/can.py
+      hash: md5
+      md5: 66b565ace5287664eaeff997aa329b4b
+      size: 2696
+    - path: data/dataset.py
+      hash: md5
+      md5: c7ded8e4409cfca54fcea727b5a9130c
+      size: 21389
+    - path: data/loader.py
+      hash: md5
+      md5: c261425f874e91716a0d61bcf8001528
+      size: 3544
+    - path: models
+      hash: md5
+      md5: 6d62159d667e300b1b2bab20a2f7d228.dir
+      size: 51607
+      nfiles: 10
+    - path: storage/cache/384x224
+      hash: md5
+      md5: 438696590cbcf361b7ebe0c431504893.dir
+      size: 943760431
+      nfiles: 29226
+    - path: storage/processed/train.jsonl
+      hash: md5
+      md5: 1309fa8285fab16d3e5766c787649014
+      size: 378890080
+    - path: storage/processed/val.jsonl
+      hash: md5
+      md5: f4674081e62f39f73c6440be1441ca00
+      size: 39957953
+    - path: train.py
+      hash: md5
+      md5: 760bedfe1eb84a9be640bdf12d063c64
+      size: 26554
+    - path: utils/losses.py
+      hash: md5
+      md5: 477daac3f672e105d9fec30bfdb99e2f
+      size: 2331
+    params:
+      configs/ablation/can_only.yaml:
+        epochs: 5
+        eval_every: 449
+        experiment: can_only
+        output_dir: storage/runs/can_only_5ep
+        save_every: 225
+    outs:
+    - path: storage/runs/can_only_5ep/config.json
+      hash: md5
+      md5: ab3b058a9d679190d91d3d23cf8374d2
+      size: 2539
+    - path: storage/runs/can_only_5ep/finished.json
+      hash: md5
+      md5: c92cfac41c5a19c81d9b7ab4b97f6a35
+      size: 36
+    - path: storage/runs/can_only_5ep/log.jsonl
+      hash: md5
+      md5: 0e598fc5d482e13e453c36c6f0c4e858
+      size: 117245
+  train@can_swapped_5ep:
+    cmd: python train.py --config configs/ablation/can_swapped.yaml --resume 
+      auto
+    deps:
+    - path: data/can.py
+      hash: md5
+      md5: 66b565ace5287664eaeff997aa329b4b
+      size: 2696
+    - path: data/dataset.py
+      hash: md5
+      md5: c7ded8e4409cfca54fcea727b5a9130c
+      size: 21389
+    - path: data/loader.py
+      hash: md5
+      md5: c261425f874e91716a0d61bcf8001528
+      size: 3544
+    - path: models
+      hash: md5
+      md5: 6d62159d667e300b1b2bab20a2f7d228.dir
+      size: 51607
+      nfiles: 10
+    - path: storage/cache/384x224
+      hash: md5
+      md5: 438696590cbcf361b7ebe0c431504893.dir
+      size: 943760431
+      nfiles: 29226
+    - path: storage/processed/train.jsonl
+      hash: md5
+      md5: 1309fa8285fab16d3e5766c787649014
+      size: 378890080
+    - path: storage/processed/val.jsonl
+      hash: md5
+      md5: f4674081e62f39f73c6440be1441ca00
+      size: 39957953
+    - path: train.py
+      hash: md5
+      md5: 760bedfe1eb84a9be640bdf12d063c64
+      size: 26554
+    - path: utils/losses.py
+      hash: md5
+      md5: 477daac3f672e105d9fec30bfdb99e2f
+      size: 2331
+    params:
+      configs/ablation/can_swapped.yaml:
+        epochs: 5
+        eval_every: 449
+        experiment: can_swapped
+        output_dir: storage/runs/can_swapped_5ep
+        save_every: 225
+    outs:
+    - path: storage/runs/can_swapped_5ep/config.json
+      hash: md5
+      md5: 77cb45d0d489e6429be4c8fec06b7257
+      size: 2543
+    - path: storage/runs/can_swapped_5ep/finished.json
+      hash: md5
+      md5: a5a535b490d3a639cdbf660c9de08b6a
+      size: 36
+    - path: storage/runs/can_swapped_5ep/log.jsonl
+      hash: md5
+      md5: 6c280f38efe9695d3566b9dca5cbbae9
+      size: 117623
+  train@image_can_hist_5ep:
+    cmd: python train.py --config configs/history/image_can_hist.yaml --resume 
+      auto
+    deps:
+    - path: data/can.py
+      hash: md5
+      md5: 66b565ace5287664eaeff997aa329b4b
+      size: 2696
+    - path: data/dataset.py
+      hash: md5
+      md5: c7ded8e4409cfca54fcea727b5a9130c
+      size: 21389
+    - path: data/loader.py
+      hash: md5
+      md5: c261425f874e91716a0d61bcf8001528
+      size: 3544
+    - path: models
+      hash: md5
+      md5: 6d62159d667e300b1b2bab20a2f7d228.dir
+      size: 51607
+      nfiles: 10
+    - path: storage/cache/384x224
+      hash: md5
+      md5: 438696590cbcf361b7ebe0c431504893.dir
+      size: 943760431
+      nfiles: 29226
+    - path: storage/processed/train.jsonl
+      hash: md5
+      md5: 1309fa8285fab16d3e5766c787649014
+      size: 378890080
+    - path: storage/processed/val.jsonl
+      hash: md5
+      md5: f4674081e62f39f73c6440be1441ca00
+      size: 39957953
+    - path: train.py
+      hash: md5
+      md5: 760bedfe1eb84a9be640bdf12d063c64
+      size: 26554
+    - path: utils/losses.py
+      hash: md5
+      md5: 477daac3f672e105d9fec30bfdb99e2f
+      size: 2331
+    params:
+      configs/history/image_can_hist.yaml:
+        epochs: 5
+        eval_every: 449
+        experiment: image_can_hist
+        output_dir: storage/runs/image_can_hist_5ep
+        save_every: 225
+    outs:
+    - path: storage/runs/image_can_hist_5ep/config.json
+      hash: md5
+      md5: 225bf7bdc5f4180b614ba279a64d5fca
+      size: 2592
+    - path: storage/runs/image_can_hist_5ep/finished.json
+      hash: md5
+      md5: 62bbabc8a1a4298394a417b0cc406002
+      size: 36
+    - path: storage/runs/image_can_hist_5ep/log.jsonl
+      hash: md5
+      md5: 6b1f0cbc1e84c08ec5cc1a84fe78d9c8
+      size: 117891
+  train@can_only_hist_5ep:
+    cmd: python train.py --config configs/history/can_only_hist.yaml --resume 
+      auto
+    deps:
+    - path: data/can.py
+      hash: md5
+      md5: 66b565ace5287664eaeff997aa329b4b
+      size: 2696
+    - path: data/dataset.py
+      hash: md5
+      md5: c7ded8e4409cfca54fcea727b5a9130c
+      size: 21389
+    - path: data/loader.py
+      hash: md5
+      md5: c261425f874e91716a0d61bcf8001528
+      size: 3544
+    - path: models
+      hash: md5
+      md5: 6d62159d667e300b1b2bab20a2f7d228.dir
+      size: 51607
+      nfiles: 10
+    - path: storage/cache/384x224
+      hash: md5
+      md5: 438696590cbcf361b7ebe0c431504893.dir
+      size: 943760431
+      nfiles: 29226
+    - path: storage/processed/train.jsonl
+      hash: md5
+      md5: 1309fa8285fab16d3e5766c787649014
+      size: 378890080
+    - path: storage/processed/val.jsonl
+      hash: md5
+      md5: f4674081e62f39f73c6440be1441ca00
+      size: 39957953
+    - path: train.py
+      hash: md5
+      md5: 760bedfe1eb84a9be640bdf12d063c64
+      size: 26554
+    - path: utils/losses.py
+      hash: md5
+      md5: 477daac3f672e105d9fec30bfdb99e2f
+      size: 2331
+    params:
+      configs/history/can_only_hist.yaml:
+        epochs: 5
+        eval_every: 449
+        experiment: can_only_hist
+        output_dir: storage/runs/can_only_hist_5ep
+        save_every: 225
+    outs:
+    - path: storage/runs/can_only_hist_5ep/config.json
+      hash: md5
+      md5: ea552fdc50a2e971ccec3849db9bbb09
+      size: 2591
+    - path: storage/runs/can_only_hist_5ep/finished.json
+      hash: md5
+      md5: b401da1941d90ca726f2fc98a967d76e
+      size: 36
+    - path: storage/runs/can_only_hist_5ep/log.jsonl
+      hash: md5
+      md5: 0fb47d8ebc3f5335469bf41176fbc667
+      size: 117431
+  train@image_can_512_5ep:
+    cmd: python train.py --config configs/scale_up/image_can_512_5ep.yaml 
+      --resume auto
+    deps:
+    - path: data/can.py
+      hash: md5
+      md5: 66b565ace5287664eaeff997aa329b4b
+      size: 2696
+    - path: data/dataset.py
+      hash: md5
+      md5: c7ded8e4409cfca54fcea727b5a9130c
+      size: 21389
+    - path: data/loader.py
+      hash: md5
+      md5: c261425f874e91716a0d61bcf8001528
+      size: 3544
+    - path: models
+      hash: md5
+      md5: 6d62159d667e300b1b2bab20a2f7d228.dir
+      size: 51607
+      nfiles: 10
+    - path: storage/cache/512x288
+      hash: md5
+      md5: cf690a20eb1b565e1ac37fffa3ee0a4a.dir
+      size: 1525270362
+      nfiles: 29226
+    - path: storage/processed/train.jsonl
+      hash: md5
+      md5: 1309fa8285fab16d3e5766c787649014
+      size: 378890080
+    - path: storage/processed/val.jsonl
+      hash: md5
+      md5: f4674081e62f39f73c6440be1441ca00
+      size: 39957953
+    - path: train.py
+      hash: md5
+      md5: 760bedfe1eb84a9be640bdf12d063c64
+      size: 26554
+    - path: utils/losses.py
+      hash: md5
+      md5: 477daac3f672e105d9fec30bfdb99e2f
+      size: 2331
+    params:
+      configs/scale_up/image_can_512_5ep.yaml:
+        epochs: 5
+        eval_every: 449
+        experiment: image_can
+        image_size: 512x288
+        output_dir: storage/runs/image_can_512_5ep
+        save_every: 225
+    outs:
+    - path: storage/runs/image_can_512_5ep/config.json
+      hash: md5
+      md5: 240114e147e51915937f9dcc3524fe5a
+      size: 2586
+    - path: storage/runs/image_can_512_5ep/finished.json
+      hash: md5
+      md5: 9aebc94882f823bef9c61465d9da3636
+      size: 36
+    - path: storage/runs/image_can_512_5ep/log.jsonl
+      hash: md5
+      md5: c28448c8a39f0a57ae286a6b4db68973
+      size: 123378
+  train@image_can_512_10ep:
+    cmd: python train.py --config configs/scale_up/image_can_512_10ep.yaml 
+      --resume auto
+    deps:
+    - path: data/can.py
+      hash: md5
+      md5: 66b565ace5287664eaeff997aa329b4b
+      size: 2696
+    - path: data/dataset.py
+      hash: md5
+      md5: c7ded8e4409cfca54fcea727b5a9130c
+      size: 21389
+    - path: data/loader.py
+      hash: md5
+      md5: c261425f874e91716a0d61bcf8001528
+      size: 3544
+    - path: models
+      hash: md5
+      md5: 6d62159d667e300b1b2bab20a2f7d228.dir
+      size: 51607
+      nfiles: 10
+    - path: storage/cache/512x288
+      hash: md5
+      md5: cf690a20eb1b565e1ac37fffa3ee0a4a.dir
+      size: 1525270362
+      nfiles: 29226
+    - path: storage/processed/train.jsonl
+      hash: md5
+      md5: 1309fa8285fab16d3e5766c787649014
+      size: 378890080
+    - path: storage/processed/val.jsonl
+      hash: md5
+      md5: f4674081e62f39f73c6440be1441ca00
+      size: 39957953
+    - path: train.py
+      hash: md5
+      md5: 760bedfe1eb84a9be640bdf12d063c64
+      size: 26554
+    - path: utils/losses.py
+      hash: md5
+      md5: 477daac3f672e105d9fec30bfdb99e2f
+      size: 2331
+    params:
+      configs/scale_up/image_can_512_10ep.yaml:
+        epochs: 10
+        eval_every: 449
+        experiment: image_can
+        image_size: 512x288
+        output_dir: storage/runs/image_can_512_10ep
+        save_every: 225
+    outs:
+    - path: storage/runs/image_can_512_10ep/config.json
+      hash: md5
+      md5: ccd014a7fb0cb193ae0237d6888319ac
+      size: 2588
+    - path: storage/runs/image_can_512_10ep/finished.json
+      hash: md5
+      md5: a6becccc6fb0afc78ca92d356a22ddd6
+      size: 36
+    - path: storage/runs/image_can_512_10ep/log.jsonl
+      hash: md5
+      md5: 53108f67ff2bd5188016d71739e93d59
+      size: 235404
+  eval_behavior@image_can_5ep:
+    cmd: python eval.py --run storage/runs/image_can_5ep --category behavior
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/runs/image_can_5ep/finished.json
+      hash: md5
+      md5: 43474dfaf8263a14ba9d8622e58853c2
+      size: 36
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/image_can_5ep/eval_behavior.json
+      hash: md5
+      md5: 31d3efd379ae95222c0a2cc65175dc3d
+      size: 325
+    - path: storage/runs/image_can_5ep/eval_behavior.jsonl
+      hash: md5
+      md5: 8151f04af3c0d4f8a87cf6dc18fbb5fb
+      size: 130641
+  eval_behavior@image_only_5ep:
+    cmd: python eval.py --run storage/runs/image_only_5ep --category behavior
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/runs/image_only_5ep/finished.json
+      hash: md5
+      md5: 204d837b379ae195ab7175b41fdb0c2b
+      size: 36
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/image_only_5ep/eval_behavior.json
+      hash: md5
+      md5: 3121a46701d17df5fe3a0f85020635c2
+      size: 342
+    - path: storage/runs/image_only_5ep/eval_behavior.jsonl
+      hash: md5
+      md5: ff1101de3913912e86b2fee906173d1c
+      size: 130437
+  eval_behavior@can_text_5ep:
+    cmd: python eval.py --run storage/runs/can_text_5ep --category behavior
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/runs/can_text_5ep/finished.json
+      hash: md5
+      md5: 7eae23347f5d5401dfc9921163c3ad67
+      size: 36
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/can_text_5ep/eval_behavior.json
+      hash: md5
+      md5: 91807626585ffa6bb8793321fb48a3ce
+      size: 338
+    - path: storage/runs/can_text_5ep/eval_behavior.jsonl
+      hash: md5
+      md5: 2f605300b93ae6441600bcd56fc0db18
+      size: 130697
+  eval_behavior@can_only_5ep:
+    cmd: python eval.py --run storage/runs/can_only_5ep --category behavior
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/runs/can_only_5ep/finished.json
+      hash: md5
+      md5: c92cfac41c5a19c81d9b7ab4b97f6a35
+      size: 36
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/can_only_5ep/eval_behavior.json
+      hash: md5
+      md5: 61531f977a2ffc2bba97e3e8f7d90c7c
+      size: 323
+    - path: storage/runs/can_only_5ep/eval_behavior.jsonl
+      hash: md5
+      md5: a0013ab8dc68138470acd39916dcbf64
+      size: 130550
+  eval_behavior@can_swapped_5ep:
+    cmd: python eval.py --run storage/runs/can_swapped_5ep --category behavior
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/runs/can_swapped_5ep/finished.json
+      hash: md5
+      md5: a5a535b490d3a639cdbf660c9de08b6a
+      size: 36
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/can_swapped_5ep/eval_behavior.json
+      hash: md5
+      md5: 8b2f24ea405fe6f1f44785496c3bc0e5
+      size: 345
+    - path: storage/runs/can_swapped_5ep/eval_behavior.jsonl
+      hash: md5
+      md5: 986ce525b2dc70dcfe5c21d23a23e174
+      size: 130531
+  eval_behavior@image_can_hist_5ep:
+    cmd: python eval.py --run storage/runs/image_can_hist_5ep --category 
+      behavior
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/runs/image_can_hist_5ep/finished.json
+      hash: md5
+      md5: 62bbabc8a1a4298394a417b0cc406002
+      size: 36
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/image_can_hist_5ep/eval_behavior.json
+      hash: md5
+      md5: 171c0b64e7c3ab4993613dd972961573
+      size: 336
+    - path: storage/runs/image_can_hist_5ep/eval_behavior.jsonl
+      hash: md5
+      md5: 1e5b0cee1e67132bad11bbc269324371
+      size: 139980
+  eval_behavior@can_only_hist_5ep:
+    cmd: python eval.py --run storage/runs/can_only_hist_5ep --category behavior
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/runs/can_only_hist_5ep/finished.json
+      hash: md5
+      md5: b401da1941d90ca726f2fc98a967d76e
+      size: 36
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/can_only_hist_5ep/eval_behavior.json
+      hash: md5
+      md5: dc5b69b213a66edb66dc27677a737cac
+      size: 333
+    - path: storage/runs/can_only_hist_5ep/eval_behavior.jsonl
+      hash: md5
+      md5: 3e6345e6837f22f65b8d4a82407fc11d
+      size: 139774
+  eval_behavior@image_can_512_5ep:
+    cmd: python eval.py --run storage/runs/image_can_512_5ep --category behavior
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/runs/image_can_512_5ep/finished.json
+      hash: md5
+      md5: 9aebc94882f823bef9c61465d9da3636
+      size: 36
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/image_can_512_5ep/eval_behavior.json
+      hash: md5
+      md5: cdaedb1a7a607de01149607b52d4adc7
+      size: 345
+    - path: storage/runs/image_can_512_5ep/eval_behavior.jsonl
+      hash: md5
+      md5: cba04476b37c98c87b3c38853ef9163e
+      size: 139902
+  eval_behavior@image_can_512_10ep:
+    cmd: python eval.py --run storage/runs/image_can_512_10ep --category 
+      behavior
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/runs/image_can_512_10ep/finished.json
+      hash: md5
+      md5: a6becccc6fb0afc78ca92d356a22ddd6
+      size: 36
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/image_can_512_10ep/eval_behavior.json
+      hash: md5
+      md5: 8f8ceccfdd031e01c2ceb8c65a9e1bf8
+      size: 346
+    - path: storage/runs/image_can_512_10ep/eval_behavior.jsonl
+      hash: md5
+      md5: cf0cf7ca5d9043912a4cb0d781371c87
+      size: 140005
+  eval_drivelm@image_can_5ep:
+    cmd: python eval.py --run storage/runs/image_can_5ep --category drivelm
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/drivelm/QA_dataset_nus/v1_1_train_nus.json
+      hash: md5
+      md5: 88e4f051c6b5813bf37fb4bd2771c931
+      size: 192961829
+      isexec: true
+    - path: storage/runs/image_can_5ep/finished.json
+      hash: md5
+      md5: 43474dfaf8263a14ba9d8622e58853c2
+      size: 36
+    - path: utils/drivelm_metrics.py
+      hash: md5
+      md5: 9148b10318221ff044c88a81c4264051
+      size: 10492
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/image_can_5ep/eval_drivelm.json
+      hash: md5
+      md5: a89ca60a5ab188a90f60121b54866a9e
+      size: 920
+    - path: storage/runs/image_can_5ep/eval_drivelm.jsonl
+      hash: md5
+      md5: e089baff45e8168f4809e0724a7e3b2a
+      size: 1470871
+  eval_drivelm@image_only_5ep:
+    cmd: python eval.py --run storage/runs/image_only_5ep --category drivelm
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/drivelm/QA_dataset_nus/v1_1_train_nus.json
+      hash: md5
+      md5: 88e4f051c6b5813bf37fb4bd2771c931
+      size: 192961829
+      isexec: true
+    - path: storage/runs/image_only_5ep/finished.json
+      hash: md5
+      md5: 204d837b379ae195ab7175b41fdb0c2b
+      size: 36
+    - path: utils/drivelm_metrics.py
+      hash: md5
+      md5: 9148b10318221ff044c88a81c4264051
+      size: 10492
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/image_only_5ep/eval_drivelm.json
+      hash: md5
+      md5: 17af5550bf01edc9701397f01dc579c2
+      size: 922
+    - path: storage/runs/image_only_5ep/eval_drivelm.jsonl
+      hash: md5
+      md5: eeb1f3866eb0e5f1d4797b3d21de5394
+      size: 1467272
+  eval_drivelm@can_text_5ep:
+    cmd: python eval.py --run storage/runs/can_text_5ep --category drivelm
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/drivelm/QA_dataset_nus/v1_1_train_nus.json
+      hash: md5
+      md5: 88e4f051c6b5813bf37fb4bd2771c931
+      size: 192961829
+      isexec: true
+    - path: storage/runs/can_text_5ep/finished.json
+      hash: md5
+      md5: 7eae23347f5d5401dfc9921163c3ad67
+      size: 36
+    - path: utils/drivelm_metrics.py
+      hash: md5
+      md5: 9148b10318221ff044c88a81c4264051
+      size: 10492
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/can_text_5ep/eval_drivelm.json
+      hash: md5
+      md5: 41ccadc650b249f1d9b2cad8f8625543
+      size: 918
+    - path: storage/runs/can_text_5ep/eval_drivelm.jsonl
+      hash: md5
+      md5: 43787a418353638a9331f8d611260083
+      size: 1472702
+  eval_drivelm@can_only_5ep:
+    cmd: python eval.py --run storage/runs/can_only_5ep --category drivelm
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/drivelm/QA_dataset_nus/v1_1_train_nus.json
+      hash: md5
+      md5: 88e4f051c6b5813bf37fb4bd2771c931
+      size: 192961829
+      isexec: true
+    - path: storage/runs/can_only_5ep/finished.json
+      hash: md5
+      md5: c92cfac41c5a19c81d9b7ab4b97f6a35
+      size: 36
+    - path: utils/drivelm_metrics.py
+      hash: md5
+      md5: 9148b10318221ff044c88a81c4264051
+      size: 10492
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/can_only_5ep/eval_drivelm.json
+      hash: md5
+      md5: cb8feb0bbd9ae8a6162cdc65648d47f3
+      size: 918
+    - path: storage/runs/can_only_5ep/eval_drivelm.jsonl
+      hash: md5
+      md5: e510c5cda31067cf8a10d49a5029e272
+      size: 1491585
+  eval_drivelm@can_swapped_5ep:
+    cmd: python eval.py --run storage/runs/can_swapped_5ep --category drivelm
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/drivelm/QA_dataset_nus/v1_1_train_nus.json
+      hash: md5
+      md5: 88e4f051c6b5813bf37fb4bd2771c931
+      size: 192961829
+      isexec: true
+    - path: storage/runs/can_swapped_5ep/finished.json
+      hash: md5
+      md5: a5a535b490d3a639cdbf660c9de08b6a
+      size: 36
+    - path: utils/drivelm_metrics.py
+      hash: md5
+      md5: 9148b10318221ff044c88a81c4264051
+      size: 10492
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/can_swapped_5ep/eval_drivelm.json
+      hash: md5
+      md5: c6458b2dd4256733caf4e9472d32ffdc
+      size: 923
+    - path: storage/runs/can_swapped_5ep/eval_drivelm.jsonl
+      hash: md5
+      md5: d97fc8f9cb619a6ed7290f0a23df7070
+      size: 1470946
+  eval_drivelm@image_can_512_5ep:
+    cmd: python eval.py --run storage/runs/image_can_512_5ep --category drivelm
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/drivelm/QA_dataset_nus/v1_1_train_nus.json
+      hash: md5
+      md5: 88e4f051c6b5813bf37fb4bd2771c931
+      size: 192961829
+      isexec: true
+    - path: storage/runs/image_can_512_5ep/finished.json
+      hash: md5
+      md5: 9aebc94882f823bef9c61465d9da3636
+      size: 36
+    - path: utils/drivelm_metrics.py
+      hash: md5
+      md5: 9148b10318221ff044c88a81c4264051
+      size: 10492
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/image_can_512_5ep/eval_drivelm.json
+      hash: md5
+      md5: 04cd77c5a14842783042d687fec511a6
+      size: 924
+    - path: storage/runs/image_can_512_5ep/eval_drivelm.jsonl
+      hash: md5
+      md5: cab68b53ae8e9c6ae0640745c0357273
+      size: 1474674
+  eval_drivelm@image_can_512_10ep:
+    cmd: python eval.py --run storage/runs/image_can_512_10ep --category drivelm
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/drivelm/QA_dataset_nus/v1_1_train_nus.json
+      hash: md5
+      md5: 88e4f051c6b5813bf37fb4bd2771c931
+      size: 192961829
+      isexec: true
+    - path: storage/runs/image_can_512_10ep/finished.json
+      hash: md5
+      md5: a6becccc6fb0afc78ca92d356a22ddd6
+      size: 36
+    - path: utils/drivelm_metrics.py
+      hash: md5
+      md5: 9148b10318221ff044c88a81c4264051
+      size: 10492
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/image_can_512_10ep/eval_drivelm.json
+      hash: md5
+      md5: ee2a1363e947dcea42ea507f29950a82
+      size: 926
+    - path: storage/runs/image_can_512_10ep/eval_drivelm.jsonl
+      hash: md5
+      md5: 138a4078cd2229dc1e4d6d9564945807
+      size: 1465312
+  train_comma2k19@comma2k19_image_can_1ep:
+    cmd: python train.py --config configs/comma2k19/image_can.yaml --resume auto
+    deps:
+    - path: data/can.py
+      hash: md5
+      md5: 66b565ace5287664eaeff997aa329b4b
+      size: 2696
+    - path: data/dataset.py
+      hash: md5
+      md5: c7ded8e4409cfca54fcea727b5a9130c
+      size: 21389
+    - path: data/loader.py
+      hash: md5
+      md5: c261425f874e91716a0d61bcf8001528
+      size: 3544
+    - path: models
+      hash: md5
+      md5: 6d62159d667e300b1b2bab20a2f7d228.dir
+      size: 51607
+      nfiles: 10
+    - path: storage/comma2k19/train.jsonl
+      hash: md5
+      md5: 66874a450a174fc85791006fb36d73c7
+      size: 124923632
+    - path: storage/comma2k19/val.jsonl
+      hash: md5
+      md5: 7be02403a489c4d2943844df2c8cb4c8
+      size: 17789107
+    - path: train.py
+      hash: md5
+      md5: 760bedfe1eb84a9be640bdf12d063c64
+      size: 26554
+    - path: utils/losses.py
+      hash: md5
+      md5: 477daac3f672e105d9fec30bfdb99e2f
+      size: 2331
+    params:
+      configs/comma2k19/image_can.yaml:
+        batch_size: 8
+        data: storage/comma2k19
+        epochs: 1
+        eval_every: 1000
+        experiment: image_can
+        grad_accum: 1
+        image_size: 512x384
+        output_dir: storage/runs/comma2k19_image_can_1ep
+        questions_per_keyframe: 0
+        save_every: 500
+    outs:
+    - path: storage/runs/comma2k19_image_can_1ep/config.json
+      hash: md5
+      md5: 1b76c59739b10e2a1bc489fb6d2a5aa6
+      size: 2396
+    - path: storage/runs/comma2k19_image_can_1ep/finished.json
+      hash: md5
+      md5: 7173f45e5b0301246c65e649681a78fe
+      size: 36
+    - path: storage/runs/comma2k19_image_can_1ep/log.jsonl
+      hash: md5
+      md5: 4cc1bd1005fd0d1c3ce8de9073c290a5
+      size: 154641
+  train_comma2k19@comma2k19_image_can_hist_1ep:
+    cmd: python train.py --config configs/comma2k19/image_can_hist.yaml --resume
+      auto
+    deps:
+    - path: data/can.py
+      hash: md5
+      md5: 66b565ace5287664eaeff997aa329b4b
+      size: 2696
+    - path: data/dataset.py
+      hash: md5
+      md5: c7ded8e4409cfca54fcea727b5a9130c
+      size: 21389
+    - path: data/loader.py
+      hash: md5
+      md5: c261425f874e91716a0d61bcf8001528
+      size: 3544
+    - path: models
+      hash: md5
+      md5: 6d62159d667e300b1b2bab20a2f7d228.dir
+      size: 51607
+      nfiles: 10
+    - path: storage/comma2k19/train.jsonl
+      hash: md5
+      md5: 66874a450a174fc85791006fb36d73c7
+      size: 124923632
+    - path: storage/comma2k19/val.jsonl
+      hash: md5
+      md5: 7be02403a489c4d2943844df2c8cb4c8
+      size: 17789107
+    - path: train.py
+      hash: md5
+      md5: 760bedfe1eb84a9be640bdf12d063c64
+      size: 26554
+    - path: utils/losses.py
+      hash: md5
+      md5: 477daac3f672e105d9fec30bfdb99e2f
+      size: 2331
+    params:
+      configs/comma2k19/image_can_hist.yaml:
+        batch_size: 8
+        data: storage/comma2k19
+        epochs: 1
+        eval_every: 1000
+        experiment: image_can_hist
+        grad_accum: 1
+        image_size: 512x384
+        output_dir: storage/runs/comma2k19_image_can_hist_1ep
+        questions_per_keyframe: 0
+        save_every: 500
+    outs:
+    - path: storage/runs/comma2k19_image_can_hist_1ep/config.json
+      hash: md5
+      md5: 56b8a25a07baae10a3005c368dfb66cd
+      size: 2411
+    - path: storage/runs/comma2k19_image_can_hist_1ep/finished.json
+      hash: md5
+      md5: ed926e774d49c55aacc2da31a09ecde8
+      size: 36
+    - path: storage/runs/comma2k19_image_can_hist_1ep/log.jsonl
+      hash: md5
+      md5: ee732e115638b0d9e0c5c071350c7146
+      size: 154673
+  eval_comma2k19@comma2k19_image_can_1ep:
+    cmd: python eval.py --run storage/runs/comma2k19_image_can_1ep --category 
+      comma2k19
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/runs/comma2k19_image_can_1ep/finished.json
+      hash: md5
+      md5: 7173f45e5b0301246c65e649681a78fe
+      size: 36
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/comma2k19_image_can_1ep/eval_comma2k19.json
+      hash: md5
+      md5: e3a2cc94b419d3d17fc62951b7fabee9
+      size: 1200
+    - path: storage/runs/comma2k19_image_can_1ep/eval_comma2k19.jsonl
+      hash: md5
+      md5: 9a69a95480fab4cb8f7f2fd68e64a659
+      size: 1422682
+  eval_comma2k19@comma2k19_image_can_hist_1ep:
+    cmd: python eval.py --run storage/runs/comma2k19_image_can_hist_1ep 
+      --category comma2k19
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/runs/comma2k19_image_can_hist_1ep/finished.json
+      hash: md5
+      md5: ed926e774d49c55aacc2da31a09ecde8
+      size: 36
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/comma2k19_image_can_hist_1ep/eval_comma2k19.json
+      hash: md5
+      md5: b256768b3f3f8eed4f541a4949d58202
+      size: 1184
+    - path: storage/runs/comma2k19_image_can_hist_1ep/eval_comma2k19.jsonl
+      hash: md5
+      md5: 647cf9a607132187fd9984d1e6012427
+      size: 1422692
+  figures:
+    cmd: python scripts/make_figures.py && python scripts/make_gif.py
+    deps:
+    - path: assets/demo.json
+      hash: md5
+      md5: e88be5e1d80e06d132a344fc92e0534c
+      size: 4242
+    - path: assets/scene_demo.json
+      hash: md5
+      md5: 5f8bfa49bfb0eb37d6eaebe2ab6ebc3f
+      size: 4330
+    - path: scripts/figure_style.py
+      hash: md5
+      md5: 328a2b5c820feddb8ec749ba95191af0
+      size: 9423
+    - path: scripts/make_figures.py
+      hash: md5
+      md5: 18c960fee7f8e84f308307ba6e52b546
+      size: 26168
+    - path: scripts/make_gif.py
+      hash: md5
+      md5: ab171a09ab58a0ebf228975132992e0e
+      size: 9428
+    - path: storage/runs/can_only_5ep/eval_behavior.json
+      hash: md5
+      md5: 61531f977a2ffc2bba97e3e8f7d90c7c
+      size: 323
+    - path: storage/runs/can_swapped_5ep/eval_behavior.json
+      hash: md5
+      md5: 8b2f24ea405fe6f1f44785496c3bc0e5
+      size: 345
+    - path: storage/runs/can_text_5ep/eval_behavior.json
+      hash: md5
+      md5: 91807626585ffa6bb8793321fb48a3ce
+      size: 338
+    - path: storage/runs/comma2k19_image_can_1ep/eval_comma2k19.jsonl
+      hash: md5
+      md5: 9a69a95480fab4cb8f7f2fd68e64a659
+      size: 1422682
+    - path: storage/runs/comma2k19_image_can_hist_1ep/eval_comma2k19.jsonl
+      hash: md5
+      md5: 647cf9a607132187fd9984d1e6012427
+      size: 1422692
+    - path: storage/runs/comma2k19_image_only_1ep/eval_comma2k19.jsonl
+      hash: md5
+      md5: 95dbf861167120e98a628096b76de316
+      size: 1423207
+    - path: storage/runs/image_can_512_10ep/eval_drivelm.json
+      hash: md5
+      md5: ee2a1363e947dcea42ea507f29950a82
+      size: 926
+    - path: storage/runs/image_can_512_5ep/eval_drivelm.json
+      hash: md5
+      md5: 04cd77c5a14842783042d687fec511a6
+      size: 924
+    - path: storage/runs/image_can_5ep/eval_behavior.json
+      hash: md5
+      md5: 31d3efd379ae95222c0a2cc65175dc3d
+      size: 325
+    - path: storage/runs/image_only_5ep/eval_behavior.json
+      hash: md5
+      md5: 3121a46701d17df5fe3a0f85020635c2
+      size: 342
+    outs:
+    - path: assets/behavior_accuracy.png
+      hash: md5
+      md5: cbe098aaf5902f1010dc4441bb62d544
+      size: 126356
+    - path: assets/behavior_accuracy_dark.png
+      hash: md5
+      md5: f4367c19b037aa4a0a30ca3a55793095
+      size: 123506
+    - path: assets/comma2k19.png
+      hash: md5
+      md5: b213145109d10b259220c323c07d0cdc
+      size: 140219
+    - path: assets/comma2k19_dark.png
+      hash: md5
+      md5: a11df7bc708dcb317b6ee399e47e1d5c
+      size: 137539
+    - path: assets/comma2k19_example.png
+      hash: md5
+      md5: 0d002bd4be8be7f188cbb842b85f3acd
+      size: 626080
+    - path: assets/comma2k19_example_dark.png
+      hash: md5
+      md5: 1beeedead7ccd70b23cec3542e38e481
+      size: 620536
+    - path: assets/demo_1.jpg
+      hash: md5
+      md5: 198caadea5e7c89245138eb72202f485
+      size: 497014
+    - path: assets/demo_1_dark.jpg
+      hash: md5
+      md5: d0cd51677725aa55154df99a18116bc2
+      size: 493866
+    - path: assets/demo_2.jpg
+      hash: md5
+      md5: 01c1772dec5d9b08dd2558e3465513d6
+      size: 390167
+    - path: assets/demo_2_dark.jpg
+      hash: md5
+      md5: b153f2d271b276f8c8c1feb5f9729df2
+      size: 386484
+    - path: assets/drive.gif
+      hash: md5
+      md5: 7af47ed6dc5852d4824061dcad18f780
+      size: 1671451
+    - path: assets/drive_dark.gif
+      hash: md5
+      md5: eec0ec89422cc39232091f542fc60469
+      size: 1654437
+    - path: assets/scale_up.png
+      hash: md5
+      md5: c7a8183034e53965b604936aba987786
+      size: 137160
+    - path: assets/scale_up_dark.png
+      hash: md5
+      md5: ba720962eeae0e95bf386cdfb2df3727
+      size: 135048
+    - path: assets/scene_demo.jpg
+      hash: md5
+      md5: 6ed09f3583d2eea490fe3c82360573f7
+      size: 489983
+    - path: assets/scene_demo_dark.jpg
+      hash: md5
+      md5: 575f77b9ed88b507ade5a1143b668892
+      size: 480065
+    - path: assets/teaser.png
+      hash: md5
+      md5: fee6ca4c8f647f5f912d59f1a312509b
+      size: 1493118
+    - path: assets/teaser_dark.png
+      hash: md5
+      md5: 44bf4d2c08ca1a2eef2cdd96a30be5f4
+      size: 1489248
+  train_comma2k19@comma2k19_image_only_1ep:
+    cmd: python train.py --config configs/comma2k19/image_only.yaml --resume 
+      auto
+    deps:
+    - path: data/can.py
+      hash: md5
+      md5: 66b565ace5287664eaeff997aa329b4b
+      size: 2696
+    - path: data/dataset.py
+      hash: md5
+      md5: c7ded8e4409cfca54fcea727b5a9130c
+      size: 21389
+    - path: data/loader.py
+      hash: md5
+      md5: c261425f874e91716a0d61bcf8001528
+      size: 3544
+    - path: models
+      hash: md5
+      md5: 6d62159d667e300b1b2bab20a2f7d228.dir
+      size: 51607
+      nfiles: 10
+    - path: storage/comma2k19/train.jsonl
+      hash: md5
+      md5: 66874a450a174fc85791006fb36d73c7
+      size: 124923632
+    - path: storage/comma2k19/val.jsonl
+      hash: md5
+      md5: 7be02403a489c4d2943844df2c8cb4c8
+      size: 17789107
+    - path: train.py
+      hash: md5
+      md5: 760bedfe1eb84a9be640bdf12d063c64
+      size: 26554
+    - path: utils/losses.py
+      hash: md5
+      md5: 477daac3f672e105d9fec30bfdb99e2f
+      size: 2331
+    params:
+      configs/comma2k19/image_only.yaml:
+        batch_size: 8
+        data: storage/comma2k19
+        epochs: 1
+        eval_every: 1000
+        experiment: image_only
+        grad_accum: 1
+        image_size: 512x384
+        output_dir: storage/runs/comma2k19_image_only_1ep
+        questions_per_keyframe: 0
+        save_every: 500
+    outs:
+    - path: storage/runs/comma2k19_image_only_1ep/config.json
+      hash: md5
+      md5: aeb621bb6ca4c62dc2fd0d749de2741e
+      size: 2372
+    - path: storage/runs/comma2k19_image_only_1ep/finished.json
+      hash: md5
+      md5: 28b9fba968a31b880eb69c7eac7bd747
+      size: 36
+    - path: storage/runs/comma2k19_image_only_1ep/log.jsonl
+      hash: md5
+      md5: 870fda4a526e1aed79dd6ec6a7c23004
+      size: 154965
+  eval_comma2k19@comma2k19_image_only_1ep:
+    cmd: python eval.py --run storage/runs/comma2k19_image_only_1ep --category 
+      comma2k19
+    deps:
+    - path: eval.py
+      hash: md5
+      md5: a35c275dcabc8e924c55f9b33d0be467
+      size: 6353
+    - path: inference.py
+      hash: md5
+      md5: 46b40657bc473694bc9aeb8412bca18a
+      size: 13026
+    - path: storage/runs/comma2k19_image_only_1ep/finished.json
+      hash: md5
+      md5: 28b9fba968a31b880eb69c7eac7bd747
+      size: 36
+    - path: utils/metrics.py
+      hash: md5
+      md5: 00466ecbd9d7bebc7d8236ae6b0a33db
+      size: 9870
+    outs:
+    - path: storage/runs/comma2k19_image_only_1ep/eval_comma2k19.json
+      hash: md5
+      md5: 3230201dc5f71ec63f42254ab82e8a57
+      size: 1200
+    - path: storage/runs/comma2k19_image_only_1ep/eval_comma2k19.jsonl
+      hash: md5
+      md5: 95dbf861167120e98a628096b76de316
+      size: 1423207
